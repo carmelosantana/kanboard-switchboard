@@ -1,6 +1,6 @@
 dialog[data-slot=switchboard],
 a[data-slot=switchboard-trigger],
-[data-slot=switchboard-toast] {
+#switchboard-root > [data-slot=switchboard-toast] {
     --switchboard-surface: var(--popover, #ffffff);
     --switchboard-text: var(--foreground, #0f172a);
     --switchboard-muted: var(--muted-foreground, #64748b);
@@ -8,10 +8,10 @@ a[data-slot=switchboard-trigger],
     --switchboard-highlight: var(--highlight, var(--accent, #f1f5f9));
 
     box-sizing: border-box;
-    border: 1px solid var(--switchboard-border);
+    border: 1px solid var(--switchboard-border, var(--border, #e2e8f0));
     border-radius: .5rem;
-    background: var(--switchboard-surface);
-    color: var(--switchboard-text);
+    background: var(--switchboard-surface, var(--popover, #ffffff));
+    color: var(--switchboard-text, var(--foreground, #0f172a));
 }
 
 dialog[data-slot=switchboard] {
@@ -30,7 +30,8 @@ dialog[data-slot=switchboard][open] {
 }
 
 dialog[data-slot=switchboard]::backdrop {
-    background: rgb(0 0 0 / .4);
+    background: var(--tooltip-shadow-color, #0006);
+    background: color(from var(--tooltip-shadow-color, #000) srgb r g b / .4);
 }
 
 html:has(dialog[data-slot=switchboard][open]) {
@@ -47,17 +48,17 @@ dialog[data-slot=switchboard] input[role=combobox] {
     width: 100%;
     max-width: none;
     padding: .625rem .75rem;
-    border: 1px solid var(--switchboard-border);
+    border: 1px solid var(--switchboard-border, var(--border, #e2e8f0));
     border-radius: .375rem;
-    background: var(--switchboard-surface);
-    color: var(--switchboard-text);
+    background: var(--switchboard-surface, var(--popover, #ffffff));
+    color: var(--switchboard-text, var(--foreground, #0f172a));
     font: inherit;
     font-size: max(1rem, 16px);
 }
 
 dialog[data-slot=switchboard] input[role=combobox]::placeholder,
 dialog[data-slot=switchboard] > p {
-    color: var(--switchboard-muted);
+    color: var(--switchboard-muted, var(--muted-foreground, #64748b));
 }
 
 dialog[data-slot=switchboard] :focus-visible,
@@ -81,7 +82,7 @@ dialog[data-slot=switchboard] > p:empty {
 
 dialog[data-slot=switchboard] li[role=presentation] {
     padding: .5rem .75rem .25rem;
-    color: var(--switchboard-muted);
+    color: var(--switchboard-muted, var(--muted-foreground, #64748b));
     font-size: .75rem;
     text-transform: uppercase;
 }
@@ -108,18 +109,18 @@ dialog[data-slot=switchboard] kbd[data-slot=switchboard-shortcut] {
     padding: .125rem .375rem;
     border: 1px solid var(--border, #e2e8f0);
     border-radius: .25rem;
-    color: var(--switchboard-muted);
+    color: var(--switchboard-muted, var(--muted-foreground, #64748b));
     font-family: monospace;
     font-size: .75rem;
     white-space: nowrap;
 }
 
 dialog[data-slot=switchboard] [role=option][aria-selected=true] {
-    background: var(--switchboard-highlight);
+    background: var(--switchboard-highlight, var(--highlight, var(--accent, #f1f5f9)));
     box-shadow: inset 3px 0 0 var(--ring, #0f172a);
 }
 
-[data-slot=switchboard-status] {
+#switchboard-root > [data-slot=switchboard-status] {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -128,7 +129,7 @@ dialog[data-slot=switchboard] [role=option][aria-selected=true] {
     white-space: nowrap;
 }
 
-[data-slot=switchboard-toast] {
+#switchboard-root > [data-slot=switchboard-toast] {
     position: fixed;
     z-index: 1;
     right: 1rem;
@@ -138,13 +139,13 @@ dialog[data-slot=switchboard] [role=option][aria-selected=true] {
 }
 
 /* Always in the page as a live region; draws nothing until a message arrives. */
-[data-slot=switchboard-toast]:empty {
+#switchboard-root > [data-slot=switchboard-toast]:empty {
     border: 0;
     padding: 0;
     background: none;
 }
 
-[data-slot=switchboard-toast] button {
+#switchboard-root > [data-slot=switchboard-toast] button {
     margin-inline-start: .75rem;
 }
 
@@ -180,8 +181,8 @@ a[data-slot=switchboard-trigger]::after {
 }
 
 a[data-slot=switchboard-trigger]:hover {
-    background: var(--switchboard-highlight);
-    color: var(--switchboard-text);
+    background: var(--switchboard-highlight, var(--highlight, var(--accent, #f1f5f9)));
+    color: var(--switchboard-text, var(--foreground, #0f172a));
 }
 
 @media (prefers-reduced-motion: no-preference) {

@@ -4,6 +4,7 @@
 
 - Use Harbor's settings kit for the admin external provider toggles, with labels, descriptions and a shared save bar.
 - Recommend Harbor 2.3.0 for the settings kit.
+- Give the command palette's colors Harbor token fallbacks and scope its live-region styles to the palette root.
 
 ## 1.0.1 — 2026-11-25
 

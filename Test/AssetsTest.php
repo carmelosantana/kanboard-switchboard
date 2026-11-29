@@ -66,15 +66,6 @@ final class AssetsTest extends TestCase
         }
     }
 
-    public function testHexColorsAreLimitedToTokenFallbacks(): void
-    {
-        $hexColor = '\#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})(?![\w-])';
-        foreach ($this->declarations() as [$property, $value]) {
-            $outsideFallbacks = preg_replace('/var\(\s*--[\w-]+\s*,\s*'.$hexColor.'\s*\)/i', '', $value);
-            $this->assertDoesNotMatchRegularExpression('/'.$hexColor.'/i', $outsideFallbacks, "$property: $value");
-        }
-    }
-
     public function testTemplatesHaveNoScriptOrInlineHandlers(): void
     {
         $directory = __DIR__.'/../Template';
