@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+- Use Harbor's settings kit for the admin external provider toggles, with labels, descriptions and a shared save bar.
+- Recommend Harbor 2.3.0 for the settings kit.
+
 ## 1.0.1 — 2026-11-25
 
 - A command that ran is no longer reported as failed when recording it in recents fails; the error is logged.

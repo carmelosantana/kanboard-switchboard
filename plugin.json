@@ -9,6 +9,6 @@
     "php_version": ">=8.4",
     "requires": [],
     "recommends": [
-        { "plugin": "Harbor", "reason": "uses Harbor's tokens and dialog styling when installed" }
+        { "plugin": "Harbor", "min_version": "2.3.0", "reason": "uses Harbor's tokens and dialog styling when installed" }
     ]
 }

@@ -99,6 +99,16 @@ final class SettingsControllerTest extends Base
         $this->assertSame('[]', $this->container['configModel']->getOption('switchboard_external_providers'));
     }
 
+    public function testAdminDisplaysAPlainTextEmptyStateWithoutExternalProviders(): void
+    {
+        $this->login(Role::APP_ADMIN);
+        $document = \Dom\HTMLDocument::createFromString($this->call('/switchboard/admin'), LIBXML_NOERROR);
+        $content = $document->querySelector('#config-section .sidebar-content');
+        $this->assertNotNull($content);
+        $this->assertStringContainsString('No external search providers registered', $content->textContent);
+        $this->assertCount(0, $content->querySelectorAll('input[type="checkbox"]'));
+    }
+
     private function provider(string $id, string $title, bool $external): void
     {
         $this->container['hook']->on('switchboard:search', static fn(): array => [[
