@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## 1.1.0 — 2026-11-30
 
 - Use Harbor's settings kit for the admin external provider toggles, with labels, descriptions and a shared save bar.
 - Recommend Harbor 2.3.0 for the settings kit.
