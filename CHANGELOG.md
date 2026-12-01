@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## 1.2.0 — 2026-12-01
 
 - Use Harbor's settings kit for personal shortcut settings and give Clear recent commands its own form.
 
