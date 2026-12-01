@@ -33,10 +33,10 @@ final class SettingsControllerTest extends Base
         $frecency->record($this->userId, 'example.recent');
         $frecency->record(1, 'example.other');
 
-        $this->call('/switchboard/settings/save', ['single_keys' => '0']);
+        $this->call('/switchboard/settings/save', []);
         $this->assertSame('0', $this->container['userMetadataModel']->getAll($this->userId)['switchboard.single_keys']);
         $this->assertSame(['example.recent'], $frecency->recent($this->userId));
-        $this->assertMatchesRegularExpression('/<input type="checkbox" name="single_keys" value="1"\s*>/', $this->call('/switchboard/settings'));
+        $this->assertSingleKeysRendersOff($this->call('/switchboard/settings'));
 
         $this->call('/switchboard/settings/save', ['clear' => '1']);
         $this->assertSame('0', $this->container['userMetadataModel']->getAll($this->userId)['switchboard.single_keys']);
@@ -44,15 +44,53 @@ final class SettingsControllerTest extends Base
         $this->assertSame(['example.other'], $frecency->recent(1));
     }
 
+    public function testSaveWritesOnlyTheSessionUser(): void
+    {
+        $this->login(Role::APP_USER, 'alice');
+        $bob = $this->container['userModel']->create(['username' => 'bob', 'role' => Role::APP_USER]);
+        $metadata = $this->container['userMetadataModel'];
+        $metadata->save($this->userId, ['switchboard.single_keys' => '1']);
+        $metadata->save($bob, ['switchboard.single_keys' => '1']);
+        $frecency = $this->container['switchboardFrecency'];
+        $frecency->record($this->userId, 'example.alice');
+        $frecency->record($bob, 'example.bob');
+        $query = ['user_id' => (string) $bob];
+
+        $this->call('/switchboard/settings/save', $query + ['single_keys' => '0'], query: $query);
+        $this->assertSame('0', $metadata->getAll($this->userId)['switchboard.single_keys']);
+        $this->assertSame('1', $metadata->getAll($bob)['switchboard.single_keys']);
+        $this->assertSame(['example.alice'], $frecency->recent($this->userId));
+        $this->assertSame(['example.bob'], $frecency->recent($bob));
+        $this->assertSingleKeysRendersOff($this->call('/switchboard/settings', query: $query));
+
+        $this->call('/switchboard/settings/save', $query + ['clear' => '1'], query: $query);
+        $this->assertSame([], $frecency->recent($this->userId));
+        $this->assertSame(['example.bob'], $frecency->recent($bob));
+        $this->assertSame('0', $metadata->getAll($this->userId)['switchboard.single_keys']);
+        $this->assertSame('1', $metadata->getAll($bob)['switchboard.single_keys']);
+    }
+
     public function testBothSavesRequireCsrf(): void
     {
         $this->login(Role::APP_ADMIN);
-        foreach (['/switchboard/settings/save', '/switchboard/admin/save'] as $path) {
+        $metadata = $this->container['userMetadataModel'];
+        $metadata->save($this->userId, ['switchboard.single_keys' => '1']);
+        $frecency = $this->container['switchboardFrecency'];
+        $frecency->record($this->userId, 'example.recent');
+        $config = $this->container['configModel'];
+        $config->save(['switchboard_external_providers' => '["example.external"]']);
+        foreach ([
+            ['/switchboard/settings/save', ['single_keys' => '0']],
+            ['/switchboard/settings/save', ['clear' => '1']],
+            ['/switchboard/admin/save', ['providers' => []]],
+        ] as [$path, $post]) {
             try {
-                $this->call($path, [], false);
+                $this->call($path, $post, false);
                 $this->fail('Settings accepted without CSRF');
             } catch (AccessForbiddenException) {
-                $this->addToAssertionCount(1);
+                $this->assertSame('1', $metadata->getAll($this->userId)['switchboard.single_keys']);
+                $this->assertSame(['example.recent'], $frecency->recent($this->userId));
+                $this->assertSame('["example.external"]', $config->getOption('switchboard_external_providers'));
             }
         }
     }
@@ -120,14 +158,22 @@ final class SettingsControllerTest extends Base
         ]]);
     }
 
-    private function login(string $role): void
+    private function assertSingleKeysRendersOff(string $html): void
+    {
+        $document = \Dom\HTMLDocument::createFromString($html, LIBXML_NOERROR);
+        $checkbox = $document->querySelector('#user-section .sidebar-content input[type="checkbox"][name="single_keys"][value="1"]');
+        $this->assertNotNull($checkbox);
+        $this->assertFalse($checkbox->hasAttribute('checked'));
+    }
+
+    private function login(string $role, string $username = 'settings-user'): void
     {
         $users = $this->container['userModel'];
-        $this->userId = $users->create(['username' => 'settings-user', 'role' => $role]);
+        $this->userId = $users->create(['username' => $username, 'role' => $role]);
         $this->container['userSession']->initialize($users->getById($this->userId));
     }
 
-    private function call(string $path, ?array $post = null, bool $csrf = true): string
+    private function call(string $path, ?array $post = null, bool $csrf = true, array $query = []): string
     {
         if ($post !== null && $csrf) {
             $post['csrf_token'] = $this->container['token']->getCSRFToken();
@@ -139,7 +185,7 @@ final class SettingsControllerTest extends Base
                 'REQUEST_URI' => $path,
                 'PHP_SELF' => '/index.php',
             ],
-            [],
+            $query,
             $post ?? []
         );
         $html = '';

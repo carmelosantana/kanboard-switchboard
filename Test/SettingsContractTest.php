@@ -4,6 +4,7 @@ require_once 'tests/units/Base.php';
 
 use Kanboard\Core\Http\Request;
 use Kanboard\Core\Http\Response;
+use Kanboard\Core\Security\Role;
 use Kanboard\Plugin\Switchboard\Controller\SwitchboardSettingsController;
 use Kanboard\Plugin\Switchboard\Plugin;
 use KanboardTests\units\Base;
@@ -31,15 +32,7 @@ final class SettingsContractTest extends Base
         }
         $this->container['configModel']->save(['switchboard_external_providers' => '["example.issues"]']);
         $this->route('SwitchboardSettingsController', 'admin', 'Switchboard');
-        $response = $this->createMock(Response::class);
-        $html = '';
-        $response->expects($this->once())->method('html')->willReturnCallback(
-            static function (string $body) use (&$html): void {
-                $html = $body;
-            }
-        );
-        $this->container['response'] = $response;
-        (new SwitchboardSettingsController($this->container))->admin();
+        $html = $this->renderSettings('admin');
 
         $this->assertSettingsContract($html, 'split', '#config-section .sidebar-content');
 
@@ -73,16 +66,75 @@ final class SettingsContractTest extends Base
         }
     }
 
+    public function testShowRendersTheScopedSettingsContract(): void
+    {
+        $users = $this->container['userModel'];
+        $userId = $users->create(['username' => 'alice', 'role' => Role::APP_USER]);
+        $this->container['userSession']->initialize($users->getById($userId));
+        $this->container['userMetadataModel']->save($userId, ['switchboard.single_keys' => '1']);
+        $this->route('SwitchboardSettingsController', 'show', 'Switchboard');
+        $html = $this->renderSettings('show');
+
+        $contentSelector = '#user-section .sidebar-content';
+        $this->assertSettingsContract($html, 'split', $contentSelector, 'user');
+        $document = \Dom\HTMLDocument::createFromString($html, LIBXML_NOERROR);
+        $page = $document->querySelector($contentSelector.' [data-slot="settings-page"]');
+        $form = $page->querySelector('form[data-settings-form]');
+        $shortcuts = $form->querySelector('[data-slot="settings-section"]');
+        $this->assertNotNull($shortcuts);
+        $this->assertSame('Shortcuts', trim($shortcuts->querySelector('header h3')->textContent));
+        $row = $shortcuts->querySelector('[data-slot="setting"][data-kind="toggle"]');
+        $this->assertNotNull($row);
+        $switch = $row->querySelector('[data-part="control"] input[name="single_keys"][type="checkbox"][data-slot="switch"][role="switch"][value="1"][checked]');
+        $this->assertNotNull($switch);
+        $label = $row->querySelector('label[for]');
+        $this->assertNotNull($label);
+        $this->assertSame($switch->id, $label->getAttribute('for'));
+        $this->assertSame('Single-key shortcuts', trim($label->textContent));
+        $desc = $row->querySelector('[data-part="desc"]');
+        $this->assertNotSame('', $desc->id);
+        $this->assertSame($desc->id, $switch->getAttribute('aria-describedby'));
+        $this->assertSame('Opens the command palette with / when no field has focus. Turn it off if a screen reader or another tool uses that key.', trim($desc->textContent));
+        $error = $row->querySelector('[data-part="error"][hidden]');
+        $this->assertNotNull($error);
+        $this->assertSame('', trim($error->textContent));
+        $this->assertNull($form->querySelector('[name="clear"]'));
+        $this->assertCount(1, $form->querySelectorAll('button[type="submit"]'));
+        $this->assertNotNull($form->querySelector('[data-slot="save-bar"] button[type="reset"][data-action="discard"]'));
+        $this->assertSame('All changes saved', trim($form->querySelector('[data-part="state"][role="status"]')->textContent));
+
+        $recents = $page->querySelector('[data-slot="settings-section"][data-own-actions]');
+        $this->assertNotNull($recents);
+        $this->assertSame($page, $recents->parentNode);
+        $this->assertSame('Recent commands', trim($recents->querySelector('header h3')->textContent));
+        $action = $recents->querySelector('[data-slot="setting"][data-kind="action"]');
+        $this->assertNotNull($action);
+        $this->assertSame('Recent commands', trim($action->querySelector('[data-part="label"]')->textContent));
+        $this->assertSame("Clears the commands the palette lists first for you. Other people's lists stay.", trim($action->querySelector('[data-part="desc"]')->textContent));
+        $clear = $action->querySelector('[data-part="control"] form');
+        $this->assertNotNull($clear);
+        $this->assertNotNull($clear->querySelector('input[type="hidden"][name="clear"][value="1"]'));
+        $this->assertSame('Clear recent commands', trim($clear->querySelector('button[type="submit"]')->textContent));
+        $this->assertNull($clear->querySelector('[name="confirmed"]'));
+        $saveUrl = $this->container['helper']->url->to('SwitchboardSettingsController', 'save', ['plugin' => 'Switchboard']);
+        foreach ([$form, $clear] as $postForm) {
+            $this->assertSame($saveUrl, $postForm->getAttribute('action'));
+            $this->assertSame('post', $postForm->getAttribute('method'));
+            $this->assertNotNull($postForm->querySelector('input[type="hidden"][name="csrf_token"]'));
+        }
+    }
+
     public function testKitModulesRequestSettingsOnlyForTheSettingsController(): void
     {
         foreach ([
             ['SwitchboardSettingsController', 'admin', 'Switchboard', ['settings']],
             ['SwitchboardSettingsController', 'adminSave', 'Switchboard', []],
-            ['SwitchboardSettingsController', 'show', 'Switchboard', []],
+            ['SwitchboardSettingsController', 'show', 'Switchboard', ['settings']],
             ['SwitchboardSettingsController', 'save', 'Switchboard', []],
             ['SwitchboardPageController', 'index', 'Switchboard', []],
             ['DashboardController', 'show', null, []],
             ['SwitchboardSettingsController', 'admin', 'OtherPlugin', []],
+            ['SwitchboardSettingsController', 'show', 'OtherPlugin', []],
         ] as [$controller, $action, $plugin, $expected]) {
             $this->route($controller, $action, $plugin);
             $router = $this->container['router'];
@@ -109,7 +161,22 @@ final class SettingsContractTest extends Base
         $this->container['router']->dispatch();
     }
 
-    private function assertSettingsContract(string $html, string $layout, string $contentSelector): void
+    private function renderSettings(string $action): string
+    {
+        $response = $this->createMock(Response::class);
+        $html = '';
+        $response->expects($this->once())->method('html')->willReturnCallback(
+            static function (string $body) use (&$html): void {
+                $html = $body;
+            }
+        );
+        $this->container['response'] = $response;
+        (new SwitchboardSettingsController($this->container))->$action();
+
+        return $html;
+    }
+
+    private function assertSettingsContract(string $html, string $layout, string $contentSelector, ?string $scope = null): void
     {
         $document = \Dom\HTMLDocument::createFromString($html, LIBXML_NOERROR);
         $content = $document->querySelector($contentSelector);
@@ -119,6 +186,11 @@ final class SettingsContractTest extends Base
         $page = $pages->item(0);
         $this->assertContains($layout, ['split', 'indexed']);
         $this->assertSame($layout, $page->getAttribute('data-layout'));
+        if ($scope === null) {
+            $this->assertFalse($page->hasAttribute('data-scope'));
+        } else {
+            $this->assertSame($scope, $page->getAttribute('data-scope'));
+        }
 
         $forms = $content->querySelectorAll('form[data-settings-form]');
         $this->assertCount(1, $forms);

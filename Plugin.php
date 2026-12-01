@@ -46,7 +46,7 @@ class Plugin extends Base
         $this->hook->on('template:config:sidebar', ['template' => 'Switchboard:config/sidebar']);
         $this->hook->on('kit:modules', fn(string $controller, ?string $plugin): array =>
             $controller === 'SwitchboardSettingsController' && $plugin === 'Switchboard'
-                && strtolower($this->router->getAction()) === 'admin' ? ['settings'] : []
+                && in_array(strtolower($this->router->getAction()), ['admin', 'show'], true) ? ['settings'] : []
         );
         $this->hook->on('template:layout:css', ['template' => 'plugins/Switchboard/Assets/css/switchboard.css']);
         foreach (['switchboard-core.js', 'switchboard.js'] as $script) {
