@@ -132,12 +132,16 @@ class Registry extends Base
 
         $commands = [];
         foreach ($registry->forDock($user) as $action) {
+            $id = $action['id'];
+            if ($id === 'switchboard.open') {
+                continue;
+            }
+
             $url = $this->dockUrl($action['route']);
             if ($url === null) {
                 continue;
             }
 
-            $id = $action['id'];
             $commands[$id] = $this->normalize([
                 'id' => $id,
                 'group' => 'Quick actions',

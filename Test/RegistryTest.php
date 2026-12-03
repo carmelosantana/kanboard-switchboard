@@ -243,6 +243,26 @@ final class RegistryTest extends TestCase
         $this->assertSame('reversible', $commands['fixture.nav']['risk']);
     }
 
+    public function testPermittedOmitsPaletteOpenerFromDockActions(): void
+    {
+        $this->container['harborActionRegistry'] = new class {
+            public function forDock(array $user): array
+            {
+                return [
+                    ['id' => 'switchboard.open', 'label' => 'Search and commands', 'route' => '/switchboard'],
+                    ['id' => 'fixture.calc', 'label' => 'Calculator', 'route' => '/fixture/calc'],
+                ];
+            }
+        };
+        $this->recordWarnings(0);
+        $registry = new Registry($this->container);
+        $commands = array_column($registry->permitted(self::USER, self::CONTEXT), null, 'id');
+
+        $this->assertSame('Quick actions', $commands['fixture.calc']['group']);
+        $this->assertArrayNotHasKey('switchboard.open', $commands);
+        $this->assertNull($registry->find('switchboard.open', self::USER, self::CONTEXT));
+    }
+
     public function testDockActionsComeOnlyFromForDock(): void
     {
         $this->registerDockFixture();
