@@ -71,23 +71,41 @@ final class SettingsControllerTest extends Base
         $this->assertSame('1', $metadata->getAll($bob)['switchboard.single_keys']);
     }
 
-    public function testSaveWithHarborWritesOnlyTheSessionUsersKitPreference(): void
+    /** @dataProvider singleKeySaveTargets */
+    public function testSaveWritesOnlyTheSessionUsersSingleKeyPreference(?object $registry, array $expected): void
     {
-        $this->container['harborActionRegistry'] = new stdClass();
+        if ($registry !== null) {
+            $this->container['harborActionRegistry'] = $registry;
+        }
         $this->login(Role::APP_USER, 'alice');
         $bob = $this->container['userModel']->create(['username' => 'bob', 'role' => Role::APP_USER]);
         $metadata = $this->container['userMetadataModel'];
         $metadata->save($this->userId, ['switchboard.single_keys' => '1']);
-        $metadata->save($bob, ['kit.single_keys' => '1', 'switchboard.single_keys' => '1']);
+        $bobPreferences = ['kit.single_keys' => '1', 'switchboard.single_keys' => '1'];
+        $metadata->save($bob, $bobPreferences);
         $query = ['user_id' => (string) $bob];
 
         $this->call('/switchboard/settings/save', $query + ['single_keys' => '0'], query: $query);
 
-        $this->assertSame('0', $metadata->getAll($this->userId)['kit.single_keys'] ?? null);
-        $this->assertSame('1', $metadata->getAll($this->userId)['switchboard.single_keys']);
-        $this->assertSame('1', $metadata->getAll($bob)['kit.single_keys']);
-        $this->assertSame('1', $metadata->getAll($bob)['switchboard.single_keys']);
+        $this->assertSame($expected, $metadata->getAll($this->userId));
+        $this->assertSame($bobPreferences, $metadata->getAll($bob));
         $this->assertSingleKeysRendersOff($this->call('/switchboard/settings', query: $query));
+    }
+
+    public static function singleKeySaveTargets(): array
+    {
+        $dockRegistry = new class {
+            public function forDock(array $user): array
+            {
+                return [];
+            }
+        };
+
+        return [
+            'no Harbor' => [null, ['switchboard.single_keys' => '0']],
+            'Harbor without forDock' => [new stdClass(), ['switchboard.single_keys' => '0']],
+            'Harbor with forDock' => [$dockRegistry, ['kit.single_keys' => '0', 'switchboard.single_keys' => '1']],
+        ];
     }
 
     public function testBothSavesRequireCsrf(): void

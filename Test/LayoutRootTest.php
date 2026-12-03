@@ -53,8 +53,12 @@ final class LayoutRootTest extends Base
         $this->assertSame('', $slot->textContent);
     }
 
-    public function testSavedPreferenceDisablesSingleKeyShortcuts(): void
+    /** @dataProvider legacyRegistries */
+    public function testSavedPreferenceDisablesSingleKeyShortcuts(?object $registry): void
     {
+        if ($registry !== null) {
+            $this->container['harborActionRegistry'] = $registry;
+        }
         $userId = $this->logIn();
         $metadata = $this->container['userMetadataModel'];
         $this->assertTrue($metadata->save($userId, ['switchboard.single_keys' => '0']));
@@ -66,9 +70,17 @@ final class LayoutRootTest extends Base
         $this->assertSame('1', $this->layoutRoot()->getAttribute('data-single-keys'));
     }
 
+    public static function legacyRegistries(): array
+    {
+        return [
+            'no Harbor' => [null],
+            'Harbor without forDock' => [new stdClass()],
+        ];
+    }
+
     public function testHarborPreferenceTakesPrecedenceOverTheLegacyPreference(): void
     {
-        $this->container['harborActionRegistry'] = new stdClass();
+        $this->installDockRegistry();
         $userId = $this->logIn();
         $metadata = $this->container['userMetadataModel'];
         $this->assertTrue($metadata->save($userId, ['kit.single_keys' => '0', 'switchboard.single_keys' => '1']));
@@ -79,7 +91,7 @@ final class LayoutRootTest extends Base
 
     public function testHarborMigratesAnUnsetPreferenceOnce(): void
     {
-        $this->container['harborActionRegistry'] = new stdClass();
+        $this->installDockRegistry();
         $userId = $this->logIn();
         $metadata = $this->container['userMetadataModel'];
         $this->assertTrue($metadata->save($userId, ['switchboard.single_keys' => '0']));
@@ -90,6 +102,16 @@ final class LayoutRootTest extends Base
         $this->assertTrue($metadata->save($userId, ['kit.single_keys' => '1']));
         $this->assertSame('1', $this->layoutRoot()->getAttribute('data-single-keys'));
         $this->assertSame('1', $metadata->getAll($userId)['kit.single_keys']);
+    }
+
+    private function installDockRegistry(): void
+    {
+        $this->container['harborActionRegistry'] = new class {
+            public function forDock(array $user): array
+            {
+                return [];
+            }
+        };
     }
 
     private function logIn(): int

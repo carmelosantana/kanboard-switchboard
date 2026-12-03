@@ -124,7 +124,14 @@ class Plugin extends Base
 
     public static function singleKeysMetadataKey(Container $container): string
     {
-        return isset($container['harborActionRegistry']) ? 'kit.single_keys' : self::LEGACY_SINGLE_KEYS;
+        if (!isset($container['harborActionRegistry'])) {
+            return self::LEGACY_SINGLE_KEYS;
+        }
+
+        $registry = $container['harborActionRegistry'];
+        return is_object($registry) && method_exists($registry, 'forDock')
+            ? 'kit.single_keys'
+            : self::LEGACY_SINGLE_KEYS;
     }
 
     public static function singleKeysEnabled(Container $container): bool
@@ -142,16 +149,9 @@ class Plugin extends Base
         }
 
         $legacy = $metadata[self::LEGACY_SINGLE_KEYS];
-        // An insert preserves a kit preference saved concurrently by the user.
-        $inserted = $container['db']->table('user_has_metadata')->insert([
-            'user_id' => $userId,
-            'name' => $key,
-            'value' => $legacy,
-            'changed_by' => $userId,
-            'changed_on' => time(),
-        ]);
+        $model->save($userId, [$key => $legacy]);
 
-        return ($inserted ? $legacy : ($model->getAll($userId)[$key] ?? $legacy)) === '1';
+        return ($model->getAll($userId)[$key] ?? $legacy) === '1';
     }
 
     private function layoutContext(): array
