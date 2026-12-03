@@ -65,20 +65,16 @@ class Registry extends Base
     public function permitted(array $user, array $ctx): array
     {
         return array_values(array_filter(
-            $this->all($ctx),
+            $this->commandsForUser($user, $ctx),
             fn(array $descriptor): bool => $this->isPermitted($descriptor, $user, $ctx)
         ));
     }
 
     public function find(string $id, array $user, array $ctx): ?array
     {
-        foreach ($this->all($ctx) as $descriptor) {
-            if ($descriptor['id'] === $id && $this->isPermitted($descriptor, $user, $ctx)) {
-                return $descriptor;
-            }
-        }
+        $descriptor = $this->commandsForUser($user, $ctx)[$id] ?? null;
 
-        return null;
+        return $descriptor !== null && $this->isPermitted($descriptor, $user, $ctx) ? $descriptor : null;
     }
 
     public function toClient(array $descriptor): array
@@ -102,12 +98,82 @@ class Registry extends Base
         if ($kind === 'key') {
             $client['target']['key'] = $target['key'];
         }
+        if ($kind === 'dock') {
+            $client['target']['url'] = $target['url'];
+            $client['target']['panel'] = $target['panel'];
+        }
 
         return $client;
     }
 
+    private function commandsForUser(array $user, array $ctx): array
+    {
+        $commands = array_column($this->all($ctx), null, 'id');
+        foreach ($this->dockCommands($user) as $id => $descriptor) {
+            if (isset($commands[$id])) {
+                $this->warn($id, 'duplicate of dock action');
+                continue;
+            }
+            $commands[$id] = $descriptor;
+        }
+
+        return $commands;
+    }
+
+    private function dockCommands(array $user): array
+    {
+        if (!isset($this->container['harborActionRegistry'])) {
+            return [];
+        }
+        $registry = $this->container['harborActionRegistry'];
+        if (!is_object($registry) || !method_exists($registry, 'forDock')) {
+            return [];
+        }
+
+        $commands = [];
+        foreach ($registry->forDock($user) as $action) {
+            $url = $this->dockUrl($action['route']);
+            if ($url === null) {
+                continue;
+            }
+
+            $id = $action['id'];
+            $commands[$id] = $this->normalize([
+                'id' => $id,
+                'group' => 'Quick actions',
+                'title' => $action['label'],
+                'risk' => $action['risk'] ?? self::DEFAULTS['risk'],
+                'shortcut' => $action['key'] ?? null,
+                'icon' => $action['icon'] ?? self::DEFAULTS['icon'],
+                'target' => ['kind' => 'dock', 'url' => $url, 'panel' => isset($action['panel'])],
+            ] + self::DEFAULTS);
+        }
+
+        return $commands;
+    }
+
+    private function dockUrl(array|string $route): ?string
+    {
+        if (is_string($route)) {
+            return $route;
+        }
+
+        $controller = $route['controller'] ?? $route[0] ?? null;
+        $action = $route['action'] ?? $route[1] ?? null;
+        if (!is_string($controller) || !is_string($action)) {
+            return null;
+        }
+
+        $params = array_diff_key($route, [0 => true, 1 => true, 'controller' => true, 'action' => true]);
+        return $this->helper->url->to($controller, $action, $params);
+    }
+
     private function isPermitted(array $descriptor, array $user, array $ctx): bool
     {
+        if ($descriptor['target']['kind'] === 'dock') {
+            return true; // Harbor's forDock() already applied permission for this user.
+        }
+
         return $this->permission->allows($descriptor['permission'] ?? null, $user, $ctx)
             && (!$descriptor['requires_ai'] || $this->aiReady());
     }

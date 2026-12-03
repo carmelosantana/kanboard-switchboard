@@ -1,10 +1,16 @@
 <?php
 
 use Composer\Autoload\ClassLoader;
+use Kanboard\Core\Http\Request;
+use Kanboard\Core\Http\Response;
 use Kanboard\Core\Http\Route;
 use Kanboard\Core\Plugin\Hook;
+use Kanboard\Core\Security\Token;
+use Kanboard\Core\User\UserSession;
 use Kanboard\Helper\UrlHelper;
 use Kanboard\Plugin\AiConnector\Model\ProviderRegistry;
+use Kanboard\Plugin\Switchboard\Controller\SwitchboardApiController;
+use Kanboard\Plugin\Switchboard\Model\Executor;
 use Kanboard\Plugin\Switchboard\Model\Registry;
 use Kanboard\Plugin\Switchboard\Plugin;
 use PHPUnit\Framework\TestCase;
@@ -19,6 +25,7 @@ final class RegistryTest extends TestCase
         'project_id' => null,
         'task_id' => null,
     ];
+    private const USER = ['id' => 7, 'role' => 'app-user'];
 
     private Container $container;
 
@@ -210,6 +217,111 @@ final class RegistryTest extends TestCase
         $this->assertSame('acme.visible', $registry->find('acme.visible', $user, self::CONTEXT)['id']);
     }
 
+    public function testPermittedIncludesDockActionsUnderQuickActions(): void
+    {
+        $this->registerDockFixture();
+        $registry = new Registry($this->container);
+        $commands = array_column($registry->permitted(self::USER, self::CONTEXT), null, 'id');
+
+        $this->assertArrayHasKey('fixture.calc', $commands);
+        $calc = $commands['fixture.calc'];
+        $this->assertSame('Quick actions', $calc['group']);
+        $this->assertSame('Calculator', $calc['title']);
+        $this->assertSame('read', $calc['risk']);
+        $this->assertSame('=', $calc['shortcut']);
+        $this->assertSame('calculator', $calc['icon']);
+        $target = [
+            'kind' => 'dock',
+            'url' => '/?controller=FixtureController&action=show&plugin=Fixture',
+            'panel' => true,
+        ];
+        $this->assertSame($target, $calc['target']);
+        $this->assertSame($target, $registry->toClient($calc)['target']);
+        $navTarget = ['kind' => 'dock', 'url' => '/x', 'panel' => false];
+        $this->assertSame($navTarget, $commands['fixture.nav']['target']);
+        $this->assertSame($navTarget, $registry->toClient($commands['fixture.nav'])['target']);
+        $this->assertSame('reversible', $commands['fixture.nav']['risk']);
+    }
+
+    public function testDockActionsComeOnlyFromForDock(): void
+    {
+        $this->registerDockFixture();
+        $this->container['hook']->on('kit:actions', static fn(): array => [[
+            'id' => 'fixture.hidden', 'slot' => 'dock', 'label' => 'Hidden',
+            'route' => '/hidden', 'icon' => 'eye', 'key' => null, 'risk' => 'read',
+            'when' => '', 'stepUp' => false, 'can' => static fn(): bool => true,
+        ]]);
+        $registry = new Registry($this->container);
+        $dock = $this->container['harborActionRegistry'];
+        $otherUser = ['id' => 8, 'role' => 'app-user'];
+
+        $this->assertSame([], $registry->all(self::CONTEXT));
+        $this->assertSame([], $dock->users);
+        $this->assertSame(['fixture.calc', 'fixture.nav'], array_column(
+            $registry->permitted(self::USER, self::CONTEXT), 'id'
+        ));
+        $this->assertSame([self::USER], $dock->users);
+        $this->assertNull($registry->find('fixture.calc', $otherUser, self::CONTEXT));
+        $this->assertSame([self::USER, $otherUser], $dock->users);
+    }
+
+    public function testOwnCommandWinsOverDockDuplicate(): void
+    {
+        $this->registerDockFixture();
+        $own = $this->command('fixture.calc');
+        $this->listen([$own]);
+        $logged = $this->recordWarnings(2);
+        $registry = new Registry($this->container);
+        $commands = array_column($registry->permitted(self::USER, self::CONTEXT), null, 'id');
+
+        $this->assertSame(['fixture.calc', 'fixture.nav'], array_keys($commands));
+        $this->assertSame($own['target'], $commands['fixture.calc']['target']);
+        $this->assertSame($own['target'], $registry->find('fixture.calc', self::USER, self::CONTEXT)['target']);
+        $this->assertSame(array_fill(0, 2, 'Switchboard: skipped command "fixture.calc" (duplicate of dock action)'),
+            $logged->getArrayCopy());
+    }
+
+    public function testNoHarborNoDockSource(): void
+    {
+        $this->listen([$this->command('fixture.own')]);
+        $registry = new Registry($this->container);
+
+        $this->assertSame(['General'], array_column($registry->permitted(self::USER, self::CONTEXT), 'group'));
+        $this->assertNull($registry->find('fixture.calc', self::USER, self::CONTEXT));
+
+        $this->container['harborActionRegistry'] = new stdClass();
+        $this->assertSame(['General'], array_column($registry->permitted(self::USER, self::CONTEXT), 'group'));
+        $this->assertNull($registry->find('fixture.calc', self::USER, self::CONTEXT));
+    }
+
+    public function testRunRejectsDockKind(): void
+    {
+        $this->registerDockFixture();
+        $registry = new Registry($this->container);
+        $this->container['switchboardRegistry'] = $registry;
+        $this->container['switchboardExecutor'] = new Executor($this->container);
+
+        $session = $this->createMock(UserSession::class);
+        $session->method('getAll')->willReturn(self::USER);
+        $session->method('getId')->willReturn(self::USER['id']);
+        $this->container['userSession'] = $session;
+        $token = $this->createMock(Token::class);
+        $token->method('validateReusableCSRFToken')->with('valid-token')->willReturn(true);
+        $this->container['token'] = $token;
+        $response = $this->createMock(Response::class);
+        $response->expects($this->exactly(2))->method('json')->with(['error' => 'unknown command'], 404);
+        $this->container['response'] = $response;
+
+        $controller = new SwitchboardApiController($this->container);
+        foreach (['fixture.missing', 'fixture.calc'] as $id) {
+            $this->container['request'] = new Request(
+                $this->container, ['REQUEST_METHOD' => 'POST'], [], ['id' => $id, 'csrf_token' => 'valid-token']
+            );
+            $controller->run();
+        }
+        $this->assertSame('dock', $registry->find('fixture.calc', self::USER, self::CONTEXT)['target']['kind'] ?? null);
+    }
+
     /**
      * @runInSeparateProcess
      * @preserveGlobalState disabled
@@ -237,6 +349,41 @@ final class RegistryTest extends TestCase
             'title' => $id,
             'target' => ['kind' => 'handler', 'handler' => static fn(): array => []],
         ];
+    }
+
+    private function registerDockFixture(): void
+    {
+        $route = $this->createMock(Route::class);
+        $route->method('findUrl')->willReturn('');
+        $this->container['route'] = $route;
+        $urlHelper = $this->getMockBuilder(UrlHelper::class)
+            ->setConstructorArgs([$this->container])
+            ->onlyMethods(['dir'])
+            ->getMock();
+        $urlHelper->method('dir')->willReturn('/');
+        $this->container['helper'] = (object) ['url' => $urlHelper];
+        $this->container['harborActionRegistry'] = new class {
+            public array $users = [];
+
+            public function forDock(array $user): array
+            {
+                $this->users[] = $user;
+                $nav = ['id' => 'fixture.nav', 'label' => 'Navigate', 'route' => '/x', 'risk' => 'reversible'];
+                if ($user['id'] !== 7) {
+                    return [$nav];
+                }
+
+                return [[
+                    'id' => 'fixture.calc',
+                    'label' => 'Calculator',
+                    'route' => ['controller' => 'FixtureController', 'action' => 'show', 'plugin' => 'Fixture'],
+                    'panel' => '/fixture/panel',
+                    'key' => '=',
+                    'icon' => 'calculator',
+                    'risk' => 'read',
+                ], $nav];
+            }
+        };
     }
 
     private function listen(array $commands): void

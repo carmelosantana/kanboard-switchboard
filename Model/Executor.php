@@ -32,6 +32,9 @@ final class Executor extends Base
 
             return $exists ? $this->error(403, 'forbidden') : $this->error(404, 'unknown command');
         }
+        if ($command['target']['kind'] === 'dock') {
+            return $this->error(404, 'unknown command');
+        }
 
         try {
             $input = (new InputValidator($this->container, $user))->validate($command['input'], $input);
