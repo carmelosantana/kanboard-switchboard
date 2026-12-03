@@ -16,6 +16,8 @@ use Pimple\Container;
 
 class Plugin extends Base
 {
+    private const LEGACY_SINGLE_KEYS = 'switchboard.single_keys';
+
     public function initialize(): void
     {
         if (isset($this->container['route'])) {
@@ -107,7 +109,7 @@ class Plugin extends Base
 
     public function getPluginVersion(): string
     {
-        return '1.2.0';
+        return '1.3.0';
     }
 
     public function getPluginHomepage(): string
@@ -120,16 +122,45 @@ class Plugin extends Base
         return '>=1.2.47';
     }
 
+    public static function singleKeysMetadataKey(Container $container): string
+    {
+        return isset($container['harborActionRegistry']) ? 'kit.single_keys' : self::LEGACY_SINGLE_KEYS;
+    }
+
+    public static function singleKeysEnabled(Container $container): bool
+    {
+        $userId = $container['userSession']->getId();
+        $model = $container['userMetadataModel'];
+        // MetadataModel::get() substitutes its default for the stored string "0".
+        $metadata = $model->getAll($userId);
+        $key = self::singleKeysMetadataKey($container);
+        if ($key === self::LEGACY_SINGLE_KEYS || isset($metadata[$key])) {
+            return ($metadata[$key] ?? '1') === '1';
+        }
+        if (!isset($metadata[self::LEGACY_SINGLE_KEYS])) {
+            return true;
+        }
+
+        $legacy = $metadata[self::LEGACY_SINGLE_KEYS];
+        // An insert preserves a kit preference saved concurrently by the user.
+        $inserted = $container['db']->table('user_has_metadata')->insert([
+            'user_id' => $userId,
+            'name' => $key,
+            'value' => $legacy,
+            'changed_by' => $userId,
+            'changed_on' => time(),
+        ]);
+
+        return ($inserted ? $legacy : ($model->getAll($userId)[$key] ?? $legacy)) === '1';
+    }
+
     private function layoutContext(): array
     {
         if (!$this->userSession->isLogged()) {
             return [];
         }
-        // get() treats the stored string "0" as empty.
-        $metadata = $this->userMetadataModel->getAll($this->userSession->getId());
-
         return $this->headerContext() + [
-            'switchboardSingleKeys' => ($metadata['switchboard.single_keys'] ?? '1') === '1' ? '1' : '0',
+            'switchboardSingleKeys' => self::singleKeysEnabled($this->container) ? '1' : '0',
         ];
     }
 

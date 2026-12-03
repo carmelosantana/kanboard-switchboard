@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0 — 2026-12-02
+
+- List permitted Harbor dock actions under **Quick actions** in the palette and add a **Search and commands** button to the desktop dock.
+- Share Harbor's single-key shortcut setting and carry over the user's previous Switchboard preference when needed.
+- Use Harbor's toast notifications when available and recommend Harbor 2.7.0.
+
 ## 1.2.0 — 2026-12-01
 
 - Use Harbor's settings kit for personal shortcut settings and give Clear recent commands its own form.

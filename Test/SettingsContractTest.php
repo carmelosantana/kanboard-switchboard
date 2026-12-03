@@ -148,7 +148,7 @@ final class SettingsContractTest extends Base
     {
         $manifest = json_decode(file_get_contents(__DIR__.'/../plugin.json'), true, flags: JSON_THROW_ON_ERROR);
         $recommendations = array_column($manifest['recommends'], null, 'plugin');
-        $this->assertSame('2.3.0', $recommendations['Harbor']['min_version'] ?? null);
+        $this->assertSame('2.7.0', $recommendations['Harbor']['min_version'] ?? null);
     }
 
     private function route(string $controller, string $action, ?string $plugin): void

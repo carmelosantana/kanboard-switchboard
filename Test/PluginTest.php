@@ -12,7 +12,7 @@ final class PluginTest extends TestCase
         $manifest = $this->readManifest();
         $plugin = new Plugin(new Container());
 
-        $this->assertSame('1.2.0', $manifest['version']);
+        $this->assertSame('1.3.0', $manifest['version']);
         $this->assertSame($manifest['version'], $plugin->getPluginVersion());
     }
 
@@ -29,6 +29,7 @@ final class PluginTest extends TestCase
         $this->assertCount(1, $manifest['recommends']);
         $recommendation = $manifest['recommends'][0];
         $this->assertSame('Harbor', $recommendation['plugin']);
+        $this->assertSame('2.7.0', $recommendation['min_version']);
         $this->assertSame("uses Harbor's tokens and dialog styling when installed", $recommendation['reason']);
     }
 

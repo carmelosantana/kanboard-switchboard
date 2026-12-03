@@ -6,7 +6,7 @@ Requires Kanboard ≥ 1.2.47 and PHP ≥ 8.4. It works on stock Kanboard and und
 
 ## Install
 
-Copy the `Switchboard` folder into `plugins/`, or install it from ModMenu. No database tables, no cron.
+Copy the `Switchboard` folder into `plugins/`, or install it from ModMenu. Switchboard stores per-user recents in the `switchboard_recent` table. No cron is required.
 
 ## Keys
 
@@ -25,6 +25,12 @@ Core Kanboard shortcuts (`b`, `n`, `f`, `r`, `v o`, `v b`, `v l`, `?`) show up a
 **Single-key shortcuts:** each user can turn off `/` under *My profile → Switchboard* (WCAG 2.1.4). The same page clears recent commands.
 
 **Mouse and touch:** a search button in the header opens the palette. Without JavaScript, *Search and commands* in the user menu opens a plain page (`/switchboard`) with the same commands as links and forms, plus a search box.
+
+## With Harbor
+
+With Harbor 2.7.0 or later, the desktop dock includes a *Search and commands* button. The palette lists the dock actions you can use under **Quick actions** and opens their floating panels when available.
+
+*My profile → Switchboard* and *Theme → Keyboard → Single-key shortcuts* control the same per-user setting. Switchboard carries over your previous preference the first time it reads the setting if you haven't set it in Harbor.
 
 ## Adding commands
 

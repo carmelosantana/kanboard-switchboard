@@ -7,21 +7,19 @@ use Kanboard\Core\Controller\AccessForbiddenException;
 use Kanboard\Core\Security\Role;
 use Kanboard\Plugin\Switchboard\Model\CommandId;
 use Kanboard\Plugin\Switchboard\Model\Context;
+use Kanboard\Plugin\Switchboard\Plugin;
 use Throwable;
 
 final class SwitchboardSettingsController extends BaseController
 {
-    private const SINGLE_KEYS = 'switchboard.single_keys';
     private const EXTERNAL_PROVIDERS = 'switchboard_external_providers';
 
     public function show(): void
     {
         $userId = $this->userSession->getId();
-        // MetadataModel::get() substitutes its default for the stored string "0".
-        $metadata = $this->userMetadataModel->getAll($userId);
         $this->response->html($this->helper->layout->user('Switchboard:settings/show', [
             'user' => $this->userModel->getById($userId),
-            'singleKeys' => ($metadata[self::SINGLE_KEYS] ?? '1') === '1',
+            'singleKeys' => Plugin::singleKeysEnabled($this->container),
         ]));
     }
 
@@ -32,8 +30,9 @@ final class SwitchboardSettingsController extends BaseController
         if ($this->request->getRawValue('clear') === '1') {
             $this->container['switchboardFrecency']->clear($userId);
         } else {
+            $key = Plugin::singleKeysMetadataKey($this->container);
             $saved = $this->userMetadataModel->save($userId, [
-                self::SINGLE_KEYS => $this->request->getRawValue('single_keys') === '1' ? '1' : '0',
+                $key => $this->request->getRawValue('single_keys') === '1' ? '1' : '0',
             ]);
             if (!$saved) {
                 $this->flash->failure(t('Unable to save your settings.'));

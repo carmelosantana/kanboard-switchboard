@@ -58,6 +58,7 @@ final class SettingsControllerTest extends Base
 
         $this->call('/switchboard/settings/save', $query + ['single_keys' => '0'], query: $query);
         $this->assertSame('0', $metadata->getAll($this->userId)['switchboard.single_keys']);
+        $this->assertArrayNotHasKey('kit.single_keys', $metadata->getAll($this->userId));
         $this->assertSame('1', $metadata->getAll($bob)['switchboard.single_keys']);
         $this->assertSame(['example.alice'], $frecency->recent($this->userId));
         $this->assertSame(['example.bob'], $frecency->recent($bob));
@@ -68,6 +69,25 @@ final class SettingsControllerTest extends Base
         $this->assertSame(['example.bob'], $frecency->recent($bob));
         $this->assertSame('0', $metadata->getAll($this->userId)['switchboard.single_keys']);
         $this->assertSame('1', $metadata->getAll($bob)['switchboard.single_keys']);
+    }
+
+    public function testSaveWithHarborWritesOnlyTheSessionUsersKitPreference(): void
+    {
+        $this->container['harborActionRegistry'] = new stdClass();
+        $this->login(Role::APP_USER, 'alice');
+        $bob = $this->container['userModel']->create(['username' => 'bob', 'role' => Role::APP_USER]);
+        $metadata = $this->container['userMetadataModel'];
+        $metadata->save($this->userId, ['switchboard.single_keys' => '1']);
+        $metadata->save($bob, ['kit.single_keys' => '1', 'switchboard.single_keys' => '1']);
+        $query = ['user_id' => (string) $bob];
+
+        $this->call('/switchboard/settings/save', $query + ['single_keys' => '0'], query: $query);
+
+        $this->assertSame('0', $metadata->getAll($this->userId)['kit.single_keys'] ?? null);
+        $this->assertSame('1', $metadata->getAll($this->userId)['switchboard.single_keys']);
+        $this->assertSame('1', $metadata->getAll($bob)['kit.single_keys']);
+        $this->assertSame('1', $metadata->getAll($bob)['switchboard.single_keys']);
+        $this->assertSingleKeysRendersOff($this->call('/switchboard/settings', query: $query));
     }
 
     public function testBothSavesRequireCsrf(): void

@@ -56,9 +56,40 @@ final class LayoutRootTest extends Base
     public function testSavedPreferenceDisablesSingleKeyShortcuts(): void
     {
         $userId = $this->logIn();
-        $this->assertTrue($this->container['userMetadataModel']->save($userId, ['switchboard.single_keys' => '0']));
+        $metadata = $this->container['userMetadataModel'];
+        $this->assertTrue($metadata->save($userId, ['switchboard.single_keys' => '0']));
 
         $this->assertSame('0', $this->layoutRoot()->getAttribute('data-single-keys'));
+        $this->assertArrayNotHasKey('kit.single_keys', $metadata->getAll($userId));
+
+        $this->assertTrue($metadata->save($userId, ['kit.single_keys' => '0', 'switchboard.single_keys' => '1']));
+        $this->assertSame('1', $this->layoutRoot()->getAttribute('data-single-keys'));
+    }
+
+    public function testHarborPreferenceTakesPrecedenceOverTheLegacyPreference(): void
+    {
+        $this->container['harborActionRegistry'] = new stdClass();
+        $userId = $this->logIn();
+        $metadata = $this->container['userMetadataModel'];
+        $this->assertTrue($metadata->save($userId, ['kit.single_keys' => '0', 'switchboard.single_keys' => '1']));
+
+        $this->assertSame('0', $this->layoutRoot()->getAttribute('data-single-keys'));
+        $this->assertSame('0', $metadata->getAll($userId)['kit.single_keys']);
+    }
+
+    public function testHarborMigratesAnUnsetPreferenceOnce(): void
+    {
+        $this->container['harborActionRegistry'] = new stdClass();
+        $userId = $this->logIn();
+        $metadata = $this->container['userMetadataModel'];
+        $this->assertTrue($metadata->save($userId, ['switchboard.single_keys' => '0']));
+
+        $this->assertSame('0', $this->layoutRoot()->getAttribute('data-single-keys'));
+        $this->assertSame('0', $metadata->getAll($userId)['kit.single_keys'] ?? null);
+
+        $this->assertTrue($metadata->save($userId, ['kit.single_keys' => '1']));
+        $this->assertSame('1', $this->layoutRoot()->getAttribute('data-single-keys'));
+        $this->assertSame('1', $metadata->getAll($userId)['kit.single_keys']);
     }
 
     private function logIn(): int
