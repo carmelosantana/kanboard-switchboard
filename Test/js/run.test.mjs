@@ -12,7 +12,7 @@ const schema = properties => ({ type: 'object', properties, required: Object.key
 const string = { type: 'string' };
 const response = (data, status = 200) => ({ ok: status < 400, status, json: async () => data });
 
-async function setup(command, responses, config) {
+async function setup(command, responses, config, { existingToastSlot = true } = {}) {
     const posts = [];
     const doc = fakeDocument();
     const root = add(doc.body, 'div', {
@@ -26,7 +26,7 @@ async function setup(command, responses, config) {
         ...config,
     });
     const status = add(root, 'div', { role: 'status', 'data-slot': 'switchboard-status' });
-    const toastSlot = add(root, 'div', { role: 'status', 'data-slot': 'switchboard-toast' });
+    const toastSlot = existingToastSlot ? add(root, 'div', { role: 'status', 'data-slot': 'switchboard-toast' }) : null;
     const timers = fakeTimers();
     const requests = [];
     const actions = [];
@@ -86,8 +86,57 @@ async function setup(command, responses, config) {
         timers.advance(ms);
         await settle();
     };
-    return { doc, root, status, toastSlot, requests, actions, posts, dialog, input, type, key, settle, results, tick };
+    return { doc, root, status, toastSlot, requests, actions, posts, dialog, input, type, key, settle, results, tick, win };
 }
+
+const dockUrl = '/calculator';
+for (const [name, panel, opened, expectedCalls, destination] of [
+    ['opens an available panel', true, true, ['test.calculator'], 'https://kb.example/'],
+    ['falls back when the dock declines the panel', true, false, ['test.calculator'], dockUrl],
+    ['falls back without Harbor', true, undefined, [], dockUrl],
+    ['navigates directly for a non-panel action', false, true, [], dockUrl],
+]) {
+    test('dock target ' + name, async () => {
+        const ui = await setup({
+            id: 'test.calculator', title: 'Calculator', target: { kind: 'dock', url: dockUrl, panel },
+        }, []);
+        const calls = [];
+        if (opened !== undefined) {
+            ui.win.Kit = { dock: { open(id) {
+                assert.equal(ui.win.location.href, 'https://kb.example/', 'try the panel before navigating');
+                calls.push(id);
+                return opened;
+            } } };
+        }
+        ui.key('Enter');
+        assert.deepEqual(calls, expectedCalls);
+        assert.equal(ui.win.location.href, destination);
+        assert.deepEqual(ui.actions, []);
+        if (panel && opened) {
+            assert.equal(ui.dialog.open, false);
+        }
+    });
+}
+
+test('handler toasts use Harbor and pass an Undo callback without creating a local slot', async () => {
+    const ui = await setup(handler, [
+        response({ type: 'toast', message: 'Saved', undo: { id: 'test.undo', input: { item: '42' } } }),
+        response({ type: 'toast', message: 'Undone' }),
+    ], {}, { existingToastSlot: false });
+    const toasts = [];
+    ui.win.Kit = { toast: (message, options) => toasts.push({ message, options }) };
+    ui.key('Enter');
+    await ui.settle();
+    assert.equal(ui.root.querySelector('[data-slot=switchboard-toast]'), null);
+    assert.equal(ui.dialog.open, false);
+    assert.equal(toasts.length, 1);
+    assert.equal(toasts[0].message, 'Saved');
+    assert.equal(typeof toasts[0].options.undo, 'function');
+    toasts[0].options.undo();
+    await ui.settle();
+    assert.deepEqual(ui.posts[1], { id: 'test.undo', input: '{"item":"42"}', csrf_token: 'csrf-value' });
+    assert.equal(toasts[1].message, 'Undone');
+});
 
 test('confirmation uses literal text, resubmits with its token, and shows a literal toast with undo', async () => {
     const ui = await setup(handler, [

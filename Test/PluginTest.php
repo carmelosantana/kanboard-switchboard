@@ -1,5 +1,6 @@
 <?php
 
+use Kanboard\Core\Plugin\Hook;
 use Kanboard\Plugin\Switchboard\Plugin;
 use PHPUnit\Framework\TestCase;
 use Pimple\Container;
@@ -29,6 +30,38 @@ final class PluginTest extends TestCase
         $recommendation = $manifest['recommends'][0];
         $this->assertSame('Harbor', $recommendation['plugin']);
         $this->assertSame("uses Harbor's tokens and dialog styling when installed", $recommendation['reason']);
+    }
+
+    public function testRegistersDockButton(): void
+    {
+        $container = new Container();
+        $container['hook'] = new Hook();
+        (new Plugin($container))->initialize();
+
+        $actions = [];
+        foreach ($container['hook']->getListeners('kit:actions') as $listener) {
+            array_push($actions, ...$listener());
+        }
+        $actions = array_column($actions, null, 'id');
+        $this->assertArrayHasKey('switchboard.open', $actions);
+        $action = $actions['switchboard.open'];
+
+        foreach ([
+            'slot' => 'dock',
+            'icon' => 'search',
+            'risk' => 'read',
+            'order' => 0,
+            'phone' => false,
+            'stepUp' => false,
+            'when' => '',
+            'key' => null,
+            'label' => 'Search and commands',
+            'route' => ['SwitchboardPageController', 'index', 'plugin' => 'Switchboard'],
+        ] as $field => $value) {
+            $this->assertSame($value, $action[$field], $field);
+        }
+        $this->assertTrue($action['can']([], ['id' => 7, 'role' => 'app-user']));
+        $this->assertFalse($action['can']([], []));
     }
 
     private function readManifest(): array

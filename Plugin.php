@@ -57,6 +57,20 @@ class Plugin extends Base
             'callable' => $this->layoutContext(...),
         ]);
 
+        $this->hook->on('kit:actions', static fn(): array => [[
+            'id' => 'switchboard.open',
+            'label' => t('Search and commands'),
+            'slot' => 'dock',
+            'icon' => 'search',
+            'risk' => 'read',
+            'order' => 0,
+            'phone' => false,
+            'stepUp' => false,
+            'when' => '',
+            'key' => null,
+            'route' => ['SwitchboardPageController', 'index', 'plugin' => 'Switchboard'],
+            'can' => static fn(array $entity, array $user): bool => (int) ($user['id'] ?? 0) > 0,
+        ]]);
         $this->hook->on('switchboard:commands', CoreCommands::forContext(...));
 
         $builtins = [

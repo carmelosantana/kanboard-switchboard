@@ -107,6 +107,22 @@ test('without a root, no trigger or hotkeys are installed', () => {
     assert.equal(ui.doc.listeners.get('keydown'), undefined);
 });
 
+test('only the Switchboard dock action is cancelled and opens the palette', async () => {
+    const ui = setup();
+    const dispatch = id => {
+        const event = new FakeEvent('harbor:dock:action', { cancelable: true, detail: { id } });
+        ui.doc.dispatchEvent(event);
+        return event;
+    };
+    assert.equal(dispatch('example.alpha').defaultPrevented, false);
+    assert.equal(ui.dialog(), null);
+    assert.equal(dispatch('switchboard.open').defaultPrevented, true);
+    assert.equal(ui.dialog().open, true);
+    assert.equal(ui.doc.activeElement, ui.input());
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(ui.requests.length, 1);
+});
+
 test('Ctrl+K in a textarea leaves the editor shortcut alone, while Ctrl+Shift+K opens commands', () => {
     const ui = setup();
     const textarea = add(ui.doc.body, 'textarea');

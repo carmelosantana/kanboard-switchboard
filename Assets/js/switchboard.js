@@ -530,6 +530,18 @@
                     navigate(command.url, event);
                 }
                 break;
+            case 'dock': {
+                const { panel, url } = command.target;
+                if (canOpen(url)) {
+                    recordUse(command.id);
+                    if (panel && win.Kit?.dock?.open?.(command.id)) {
+                        closeDialog();
+                    } else {
+                        win.location.href = url;
+                    }
+                }
+                break;
+            }
             case 'modal':
                 if (canOpen(command.url, true)) {
                     recordUse(command.id);
@@ -557,6 +569,15 @@
         }
 
         function showToast(message, undo, source) {
+            const onUndo = undo && typeof undo.id === 'string' ? () => {
+                openPalette('commands', source);
+                runHandler(undo.id, undo.input ?? {});
+            } : undefined;
+            if (typeof win.Kit?.toast === 'function') {
+                win.Kit.toast(message, { undo: onUndo });
+                return;
+            }
+
             // The layout renders this live region empty; one created with its message is not announced.
             if (!toastSlot) {
                 toastSlot = root.querySelector('[data-slot=switchboard-toast]');
@@ -566,13 +587,12 @@
                 root.append(toastSlot);
             }
             const toast = [element('span', {}, message)];
-            if (undo && typeof undo.id === 'string') {
+            if (onUndo) {
                 const button = element('button', { type: 'button' }, 'Undo');
                 button.addEventListener('click', () => {
                     toastSlot.replaceChildren();
                     win.clearTimeout(toastTimer);
-                    openPalette('commands', source);
-                    runHandler(undo.id, undo.input ?? {});
+                    onUndo();
                 });
                 toast.push(button);
             }
@@ -741,6 +761,12 @@
                 }
             });
         }
+        doc.addEventListener('harbor:dock:action', event => {
+            if (event.detail?.id === 'switchboard.open') {
+                event.preventDefault();
+                openPalette('palette', doc.activeElement);
+            }
+        });
         doc.addEventListener('keydown', onKeydown, true);
     }
 
