@@ -64,10 +64,13 @@
         const byFrecency = (a, b) =>
             (positions.get(a.id) ?? frecencyIds.length) - (positions.get(b.id) ?? frecencyIds.length);
         const byTitle = (a, b) => a.title.localeCompare(b.title);
+        // What is on this page first, then quick actions, then the app list; other groups by name between.
+        const groupRank = group => ({ Kanboard: 0, 'Quick actions': 1, Apps: 8, Admin: 9, Settings: 10 })[group] ?? 5;
+        const byGroup = (a, b) => groupRank(a.group) - groupRank(b.group)
+            || (a.group ?? '').localeCompare(b.group ?? '');
 
         if (query === '') {
-            return [...commands].sort((a, b) => byFrecency(a, b)
-                || (a.group ?? '').localeCompare(b.group ?? '') || byTitle(a, b));
+            return [...commands].sort((a, b) => byFrecency(a, b) || byGroup(a, b) || byTitle(a, b));
         }
 
         return commands

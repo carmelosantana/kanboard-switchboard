@@ -10,7 +10,8 @@ final class HarborTokensTest extends Base
 {
     private const CSS = __DIR__.'/../Assets/css/switchboard.css';
     private const KIT_TOKENS = [
-        'accent', 'border', 'foreground', 'highlight', 'muted-foreground', 'popover', 'ring', 'tooltip-shadow-color',
+        'border', 'foreground', 'muted', 'muted-foreground', 'popover', 'ring', 'row-line', 'secondary', 'shadow-xl',
+        'tooltip-shadow-color',
     ];
 
     public function testOwnCssHexOnlyAsTokenFallbacks(): void
@@ -61,7 +62,8 @@ final class HarborTokensTest extends Base
         }
 
         $css = file_get_contents(self::CSS);
-        $this->assertLessThanOrEqual(6000, strlen($css));
+        // Raised from 6000 when the palette gained its field row, icon column, key hints and the header search pill.
+        $this->assertLessThanOrEqual(9000, strlen($css));
         preg_match_all('/([^{}]+)\{/', $this->stripComments($css), $rules);
         foreach ($rules[1] as $rule) {
             if (str_starts_with(trim($rule), '@media ')) {

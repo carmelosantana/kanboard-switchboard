@@ -44,6 +44,11 @@ class Plugin extends Base
             'template' => 'Switchboard:header/link',
             'callable' => $this->headerContext(...),
         ]);
+        // Harbor's app header offers a search slot; without it the script adds its own icon button.
+        $this->hook->on('template:harbor:header:search', [
+            'template' => 'Switchboard:header/trigger',
+            'callable' => $this->headerContext(...),
+        ]);
         $this->hook->on('template:user:sidebar:actions', ['template' => 'Switchboard:user/sidebar']);
         $this->hook->on('template:config:sidebar', ['template' => 'Switchboard:config/sidebar']);
         $this->hook->on('kit:modules', fn(string $controller, ?string $plugin): array =>
@@ -59,7 +64,8 @@ class Plugin extends Base
             'callable' => $this->layoutContext(...),
         ]);
 
-        $this->hook->on('kit:actions', static fn(): array => [[
+        // Harbor's app header carries the search field, so the dock keeps to pinned tools.
+        $this->hook->on('kit:actions', fn(): array => isset($this->container['harborShell']) ? [] : [[
             'id' => 'switchboard.open',
             'label' => t('Search and commands'),
             'slot' => 'dock',
@@ -109,7 +115,7 @@ class Plugin extends Base
 
     public function getPluginVersion(): string
     {
-        return '1.3.0';
+        return '1.4.0';
     }
 
     public function getPluginHomepage(): string
@@ -178,7 +184,7 @@ class Plugin extends Base
             }
         }
 
-        return ['switchboardContext' => $context];
+        return ['switchboardContext' => $context, 'switchboardShell' => isset($this->container['harborShell'])];
     }
 
     private function registerRoutes(): void

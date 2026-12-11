@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.0 — 2026-12-11
+
+- With Harbor's app shell, show a **Search or jump to…** field in the header in place of the header icon, the dock button and the user-menu link.
+- List Harbor launcher apps in the palette under **Apps** and **Admin**, once each.
+- Find any settings page by name: administrators get every page from Harbor's settings sidebar as a **Settings** command once they type.
+- A dock action that covers an app is also found by the app's keywords.
+- Head recently used commands with **Recent** when nothing is typed.
+- Close the palette with a click on the backdrop.
+- The header field uses the same surface, border and corner radius as Harbor's inputs.
+- Give every row an icon, add key hints to the foot of the palette and use a neutral highlight for the selected row.
+
 ## 1.3.0 — 2026-12-02
 
 - List permitted Harbor dock actions under **Quick actions** in the palette and add a **Search and commands** button to the desktop dock.

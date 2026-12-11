@@ -12,7 +12,7 @@ final class PluginTest extends TestCase
         $manifest = $this->readManifest();
         $plugin = new Plugin(new Container());
 
-        $this->assertSame('1.3.0', $manifest['version']);
+        $this->assertSame('1.4.0', $manifest['version']);
         $this->assertSame($manifest['version'], $plugin->getPluginVersion());
     }
 
@@ -63,6 +63,30 @@ final class PluginTest extends TestCase
         }
         $this->assertTrue($action['can']([], ['id' => 7, 'role' => 'app-user']));
         $this->assertFalse($action['can']([], []));
+    }
+
+    public function testHarborShellGetsTheHeaderSearchFieldInsteadOfADockButtonAndMenuLink(): void
+    {
+        $container = new Container();
+        $container['hook'] = new Hook();
+        $container['harborShell'] = new stdClass();
+        (new Plugin($container))->initialize();
+
+        $actions = [];
+        foreach ($container['hook']->getListeners('kit:actions') as $listener) {
+            array_push($actions, ...$listener());
+        }
+        $this->assertSame([], $actions);
+        $this->assertSame(
+            ['Switchboard:header/trigger'],
+            array_column($container['hook']->getListeners('template:harbor:header:search'), 'template')
+        );
+
+        $trigger = file_get_contents(__DIR__.'/../Template/header/trigger.php');
+        $this->assertStringContainsString('data-slot="switchboard-trigger" data-variant="search"', $trigger);
+        $this->assertStringContainsString('aria-keyshortcuts="Control+K Meta+K"', $trigger);
+        $link = file_get_contents(__DIR__.'/../Template/header/link.php');
+        $this->assertStringStartsWith('<?php if (empty($switchboardShell)): ?>', $link);
     }
 
     private function readManifest(): array

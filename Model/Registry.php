@@ -117,7 +117,111 @@ class Registry extends Base
             $commands[$id] = $descriptor;
         }
 
+        $apps = $this->appCommands();
+        if (isset($apps['harbor.dashboard'])) {
+            unset($commands['switchboard.core.dashboard']);
+        }
+        foreach ($apps + $this->settingsCommands() as $id => $descriptor) {
+            // A dock action or a command that opens the same page already covers the app.
+            $url = $descriptor['target']['url'];
+            $covering = isset($commands[$id]) ? $id : array_find_key($commands, fn(array $command): bool =>
+                ($command['target']['url'] ?? null) === $url || $this->routeUrl($command['target']) === $url);
+            if ($covering === null) {
+                $commands[$id] = $descriptor;
+                continue;
+            }
+            // The covering command still answers to the words the app is known by.
+            $commands[$covering]['keywords'] = array_values(array_unique(array_merge(
+                $commands[$covering]['keywords'] ?? [],
+                $descriptor['keywords']
+            )));
+        }
+
         return $commands;
+    }
+
+    /** Harbor's launcher apps, so every app is one keystroke away. Harbor applied permission. */
+    private function appCommands(): array
+    {
+        if (!isset($this->container['harborShell'])) {
+            return [];
+        }
+        $shell = $this->container['harborShell'];
+        if (!is_object($shell) || !method_exists($shell, 'launcher')) {
+            return [];
+        }
+
+        try {
+            $launcher = $shell->launcher();
+        } catch (Throwable) {
+            $this->warn('', 'launcher unavailable');
+            return [];
+        }
+
+        $commands = [];
+        foreach (['user' => 'Apps', 'admin' => 'Admin'] as $scope => $group) {
+            foreach ($launcher[$scope] ?? [] as $app) {
+                $id = is_string($app['id'] ?? null) ? $app['id'] : '';
+                if (!CommandId::isValid($id) || !$this->nonEmptyString($app['label'] ?? null)
+                    || !$this->nonEmptyString($app['url'] ?? null)) {
+                    continue;
+                }
+                $commands[$id] = $this->normalize([
+                    'id' => $id,
+                    'group' => $group,
+                    'title' => $app['label'],
+                    'keywords' => $app['keywords'] ?? [],
+                    'icon' => $app['icon'] ?? 'cube',
+                    'target' => ['kind' => 'dock', 'url' => $app['url'], 'panel' => false],
+                ] + self::DEFAULTS);
+            }
+        }
+
+        return $commands;
+    }
+
+    /** Harbor's list of settings pages, so "resend" or "webhooks" finds the page. Admins only; Harbor checks. */
+    private function settingsCommands(): array
+    {
+        $shell = $this->container['harborShell'] ?? null;
+        if (!is_object($shell) || !method_exists($shell, 'settings')) {
+            return [];
+        }
+
+        try {
+            $pages = $shell->settings();
+        } catch (Throwable) {
+            $this->warn('', 'settings list unavailable');
+            return [];
+        }
+
+        $commands = [];
+        foreach ($pages as $page) {
+            $label = $page['label'] ?? null;
+            $slug = trim(preg_replace('/[^a-z0-9]+/', '-', strtolower((string) $label)) ?? '', '-');
+            $id = 'settings.' . $slug;
+            if ($slug === '' || !CommandId::isValid($id) || isset($commands[$id])
+                || !$this->nonEmptyString($label) || !$this->nonEmptyString($page['url'] ?? null)) {
+                continue;
+            }
+            $commands[$id] = $this->normalize([
+                'id' => $id,
+                'group' => 'Settings',
+                'title' => $label,
+                'keywords' => ['settings'],
+                'icon' => 'cog',
+                'target' => ['kind' => 'dock', 'url' => $page['url'], 'panel' => false],
+            ] + self::DEFAULTS);
+        }
+
+        return $commands;
+    }
+
+    private function routeUrl(array $target): ?string
+    {
+        return ($target['kind'] ?? null) === 'route'
+            ? $this->helper->url->to($target['controller'], $target['action'], $target['params'] ?? [])
+            : null;
     }
 
     private function dockCommands(array $user): array

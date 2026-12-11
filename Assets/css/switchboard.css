@@ -5,7 +5,9 @@ a[data-slot=switchboard-trigger],
     --switchboard-text: var(--foreground, #0f172a);
     --switchboard-muted: var(--muted-foreground, #64748b);
     --switchboard-border: var(--border, #e2e8f0);
-    --switchboard-highlight: var(--highlight, var(--accent, #f1f5f9));
+    --switchboard-line: var(--row-line, #e2e8f0);
+    --switchboard-fill: var(--muted, #f1f5f9);
+    --switchboard-highlight: var(--secondary, #f1f5f9);
 
     box-sizing: border-box;
     border: 1px solid var(--switchboard-border, var(--border, #e2e8f0));
@@ -16,12 +18,14 @@ a[data-slot=switchboard-trigger],
 
 dialog[data-slot=switchboard] {
     width: min(640px, 100vw - 2rem);
-    max-height: calc(80vh - 1rem);
-    margin: 20vh auto 0;
-    padding: 1rem;
-    overflow: auto;
+    max-height: min(32rem, 80vh - 1rem);
+    margin: 14vh auto 0;
+    padding: 0;
+    overflow: hidden;
     overscroll-behavior: contain;
     overflow-wrap: anywhere;
+    border-radius: .75rem;
+    box-shadow: var(--shadow-xl, 0 16px 48px #0004);
 }
 
 dialog[data-slot=switchboard][open] {
@@ -38,26 +42,58 @@ html:has(dialog[data-slot=switchboard][open]) {
     overflow: hidden;
 }
 
+/* The dialog's name is read out, not drawn: the field says what it is. */
 dialog[data-slot=switchboard] > h2 {
-    margin: 0 0 .75rem;
-    font-size: 1.125rem;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }
 
-dialog[data-slot=switchboard] input[role=combobox] {
+dialog[data-slot=switchboard] > [data-slot=switchboard-field] {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: .625rem;
+    padding: 0 1rem;
+    box-shadow: inset 0 -1px var(--switchboard-line, var(--row-line, #e2e8f0));
+    color: var(--switchboard-muted, var(--muted-foreground, #64748b));
+}
+
+dialog[data-slot=switchboard] > div:not([data-slot]):not(:empty),
+dialog[data-slot=switchboard] > p:not(:empty) {
+    margin: 0;
+    padding: .625rem 1rem;
+}
+
+dialog[data-slot=switchboard] input[role=combobox],
+dialog[data-slot=switchboard] input[role=combobox]:focus {
     box-sizing: border-box;
+    flex: 1 1 auto;
     width: 100%;
     max-width: none;
-    padding: .625rem .75rem;
-    border: 1px solid var(--switchboard-border, var(--border, #e2e8f0));
-    border-radius: .375rem;
-    background: var(--switchboard-surface, var(--popover, #ffffff));
+    height: 3rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    outline: 0;
+    background: transparent;
+    box-shadow: none;
     color: var(--switchboard-text, var(--foreground, #0f172a));
     font: inherit;
     font-size: max(1rem, 16px);
 }
 
 dialog[data-slot=switchboard] input[role=combobox]::placeholder,
-dialog[data-slot=switchboard] > p {
+dialog[data-slot=switchboard] > p,
+dialog[data-slot=switchboard] li[role=presentation],
+dialog[data-slot=switchboard] [role=option] > .fa,
+dialog[data-slot=switchboard] [role=option][aria-disabled=true],
+dialog[data-slot=switchboard] > footer {
     color: var(--switchboard-muted, var(--muted-foreground, #64748b));
 }
 
@@ -68,56 +104,103 @@ a[data-slot=switchboard-trigger]:focus-visible {
 }
 
 dialog[data-slot=switchboard] [role=listbox] {
+    flex: 1 1 auto;
     min-height: 0;
-    margin: .75rem 0 0;
-    padding: 0;
+    margin: 0;
+    padding: .375rem;
     overflow-y: auto;
+    overscroll-behavior: contain;
     list-style: none;
+    scroll-padding-block: .375rem;
 }
 
-dialog[data-slot=switchboard] [role=listbox]:empty,
+dialog[data-slot=switchboard] [role=listbox]:empty {
+    padding: 0;
+}
+
 dialog[data-slot=switchboard] > p:empty {
     margin: 0;
 }
 
 dialog[data-slot=switchboard] li[role=presentation] {
-    padding: .5rem .75rem .25rem;
-    color: var(--switchboard-muted, var(--muted-foreground, #64748b));
+    padding: .625rem .625rem .25rem;
     font-size: .75rem;
-    text-transform: uppercase;
+    font-weight: 500;
 }
 
 dialog[data-slot=switchboard] [role=option] {
     display: flex;
     align-items: center;
-    gap: .5rem;
-    padding: .5rem .75rem;
-    border-radius: .25rem;
+    gap: .625rem;
+    min-height: 2.25rem;
+    padding: 0 .625rem;
+    border-radius: .375rem;
+    font-size: .875rem;
 }
 
 dialog[data-slot=switchboard] [role=option]:not([aria-disabled=true]) {
     cursor: pointer;
 }
 
-dialog[data-slot=switchboard] [role=option] a {
-    color: inherit;
+dialog[data-slot=switchboard] [role=option] > .fa {
+    flex: none;
+    width: 1rem;
+    text-align: center;
 }
 
+dialog[data-slot=switchboard] [role=option] > span,
+dialog[data-slot=switchboard] [role=option] > a {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: inherit;
+    text-decoration: none;
+}
+
+a[data-slot=switchboard-trigger] kbd,
 dialog[data-slot=switchboard] kbd[data-slot=switchboard-shortcut] {
     flex-shrink: 0;
+    min-width: 1.25rem;
     margin-left: auto;
-    padding: .125rem .375rem;
-    border: 1px solid var(--border, #e2e8f0);
+    padding: .0625rem .3125rem;
+    border: 0;
     border-radius: .25rem;
+    background: var(--switchboard-fill, var(--muted, #f1f5f9));
+    box-shadow: none;
     color: var(--switchboard-muted, var(--muted-foreground, #64748b));
-    font-family: monospace;
-    font-size: .75rem;
+    font-family: inherit;
+    font-size: .6875rem;
+    line-height: 1.5;
+    text-align: center;
     white-space: nowrap;
 }
 
 dialog[data-slot=switchboard] [role=option][aria-selected=true] {
-    background: var(--switchboard-highlight, var(--highlight, var(--accent, #f1f5f9)));
-    box-shadow: inset 3px 0 0 var(--ring, #0f172a);
+    background: var(--switchboard-highlight, var(--secondary, #f1f5f9));
+    color: var(--switchboard-text, var(--foreground, #0f172a));
+}
+
+dialog[data-slot=switchboard] [role=option][aria-selected=true] > .fa {
+    color: inherit;
+}
+
+dialog[data-slot=switchboard] > footer {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: .25rem .875rem;
+    padding: .5rem .875rem;
+    box-shadow: inset 0 1px var(--switchboard-line, var(--row-line, #e2e8f0));
+    font-size: .75rem;
+}
+
+dialog[data-slot=switchboard] > footer > span {
+    display: inline-flex;
+    align-items: center;
+    gap: .375rem;
+}
+
+dialog[data-slot=switchboard] > footer kbd {
+    margin: 0;
 }
 
 #switchboard-root > [data-slot=switchboard-status] {
@@ -149,7 +232,37 @@ dialog[data-slot=switchboard] [role=option][aria-selected=true] {
     margin-inline-start: .75rem;
 }
 
-a[data-slot=switchboard-trigger] {
+/* In Harbor's header: a field-like pill that says what Ctrl/⌘+K does. */
+a[data-slot=switchboard-trigger][data-variant=search] {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    width: clamp(11rem, 22vw, 17rem);
+    height: 2rem;
+    padding: 0 .375rem 0 .625rem;
+    border-color: var(--input, var(--border, #e2e8f0));
+    border-radius: var(--radius-md, .375rem);
+    background: var(--input-surface, transparent);
+    box-shadow: var(--shadow-xs, none);
+    color: var(--switchboard-muted, var(--muted-foreground, #64748b));
+    font-size: .8125rem;
+    text-decoration: none;
+}
+
+a[data-slot=switchboard-trigger][data-variant=search] > span {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+a[data-slot=switchboard-trigger][data-variant=search]:hover {
+    border-color: var(--ring, #94a3b8);
+}
+
+/* Elsewhere: an icon button the script adds, drawn without an icon font. */
+a[data-slot=switchboard-trigger]:not([data-variant]) {
     position: relative;
     display: inline-grid;
     place-items: center;
@@ -160,7 +273,7 @@ a[data-slot=switchboard-trigger] {
     text-decoration: none;
 }
 
-a[data-slot=switchboard-trigger]::before {
+a[data-slot=switchboard-trigger]:not([data-variant])::before {
     content: "";
     width: .625rem;
     height: .625rem;
@@ -169,7 +282,7 @@ a[data-slot=switchboard-trigger]::before {
     transform: translate(-2px, -2px);
 }
 
-a[data-slot=switchboard-trigger]::after {
+a[data-slot=switchboard-trigger]:not([data-variant])::after {
     content: "";
     position: absolute;
     top: calc(50% + 3px);
@@ -180,18 +293,38 @@ a[data-slot=switchboard-trigger]::after {
     transform: rotate(45deg);
 }
 
-a[data-slot=switchboard-trigger]:hover {
-    background: var(--switchboard-highlight, var(--highlight, var(--accent, #f1f5f9)));
+a[data-slot=switchboard-trigger]:not([data-variant]):hover {
+    background: var(--switchboard-highlight, var(--secondary, #f1f5f9));
     color: var(--switchboard-text, var(--foreground, #0f172a));
 }
 
 @media (prefers-reduced-motion: no-preference) {
     a[data-slot=switchboard-trigger] {
-        transition: background-color 120ms ease;
+        transition: background-color 120ms ease, border-color 120ms ease;
+    }
+}
+
+@media (width < 900px) {
+    a[data-slot=switchboard-trigger][data-variant=search] {
+        justify-content: center;
+        width: 2rem;
+        padding: 0;
+        border-color: transparent;
+        background: transparent;
+        box-shadow: none;
+    }
+
+    a[data-slot=switchboard-trigger][data-variant=search] > span,
+    a[data-slot=switchboard-trigger][data-variant=search] > kbd {
+        display: none;
     }
 }
 
 @media (width < 640px) {
+    dialog[data-slot=switchboard] > footer {
+        display: none;
+    }
+
     dialog[data-slot=switchboard] {
         width: 100%;
         max-width: none;
