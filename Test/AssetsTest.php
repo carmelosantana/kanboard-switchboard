@@ -27,7 +27,8 @@ final class AssetsTest extends TestCase
             'var(--muted-foreground, #64748b)',
             'var(--border, #e2e8f0)',
             'var(--ring, #0f172a)',
-            'var(--highlight, var(--accent, #f1f5f9))',
+            'var(--secondary, #f1f5f9)',
+            'var(--row-line, #e2e8f0)',
         ] as $color) {
             $this->assertStringContainsString($color, $css);
         }
@@ -42,7 +43,8 @@ final class AssetsTest extends TestCase
     {
         $css = $this->stylesheet();
 
-        $this->assertMatchesRegularExpression('/li\[role=presentation\]\s*\{[^}]*text-transform:\s*uppercase\s*;/', $css);
+        $this->assertMatchesRegularExpression('/li\[role=presentation\]\s*\{[^}]*font-weight:\s*500\s*;/', $css);
+        $this->assertStringNotContainsString('text-transform', $css);
         $this->assertMatchesRegularExpression('/\[role=option\]\s*\{[^}]*display:\s*flex\s*;/', $css);
         $this->assertMatchesRegularExpression('/kbd\[data-slot=switchboard-shortcut\]\s*\{[^}]*margin-left:\s*auto\s*;/', $css);
     }

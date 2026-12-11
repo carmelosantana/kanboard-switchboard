@@ -8,10 +8,15 @@ const route = (id, title, group = 'Kanboard') => ({ id, title, group, target: { 
 const defaults = [route('example.alpha', 'Alpha'), route('example.beta', 'Beta'), route('example.gamma', 'Gamma', 'Plugin')];
 const ok = (commands, recent = []) => ({ ok: true, json: async () => ({ commands, recent }) });
 
-function setup(responses = [ok(defaults)], singleKeys = '1', withRoot = true) {
+function setup(responses = [ok(defaults)], singleKeys = '1', withRoot = true, rendered = false) {
     const doc = fakeDocument();
     const header = add(doc.body, 'header');
     const menus = add(header, 'div', { class: 'menus-container' });
+    if (rendered) {
+        // Harbor's app header renders the search field on the server.
+        const field = add(menus, 'a', { 'data-slot': 'switchboard-trigger', 'data-variant': 'search', href: '/switchboard?from=header' });
+        add(field, 'kbd', {}).textContent = 'Ctrl K';
+    }
     const creationMenu = add(menus, 'div', { class: 'dropdown header-creation-menu' });
     add(creationMenu, 'a', { class: 'dropdown-menu-link-icon' });
     const userMenu = add(menus, 'div', { class: 'dropdown' });
@@ -98,6 +103,36 @@ test('mount is lazy, inserts the trigger before the user menu and opens once per
     assert.equal(ui.dialog().modalCalls, 2);
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(ui.requests.length, 1);
+});
+
+test('a server-rendered search field is used as the trigger, not duplicated', async () => {
+    const ui = setup([ok([{ ...route('menu.kensho', 'Kensho', 'Apps'), icon: 'compass' }, route('example.plain', 'Plain')])], '1', true, true);
+    assert.deepEqual(ui.menus.children.map(node => node.getAttribute('class') ?? node.getAttribute('data-slot')),
+        ['switchboard-trigger', 'dropdown header-creation-menu', 'dropdown']);
+    assert.equal(ui.trigger().getAttribute('href'), '/switchboard?from=header');
+
+    const click = new FakeEvent('click');
+    ui.trigger().dispatchEvent(click);
+    assert.equal(click.defaultPrevented, true);
+    assert.equal(ui.dialog().modalCalls, 1);
+    await new Promise(resolve => setImmediate(resolve));
+
+    // Every row leads with an icon: the command's own, or the neutral glyph.
+    const icons = ui.options().map(option => option.querySelector('i').getAttribute('class'));
+    assert.deepEqual(icons.sort(), ['fa fa-fw fa-angle-right', 'fa fa-fw fa-compass']);
+    assert.equal(ui.dialog().querySelector('h2').textContent, 'Switchboard');
+    assert.ok(ui.dialog().querySelector('footer'));
+});
+
+test('settings pages stay out of the opening list until typed or used recently', async () => {
+    const email = route('settings.email-settings', 'Email settings', 'Settings');
+    const hooks = route('settings.webhooks', 'Webhooks', 'Settings');
+    const ui = setup([ok([route('example.alpha', 'Alpha'), email, hooks], [hooks.id])]);
+    await ui.open();
+    assert.deepEqual(ui.options().map(option => option.textContent), ['Webhooks', 'Alpha']);
+
+    ui.type('email');
+    assert.deepEqual(ui.options().map(option => option.textContent), ['Email settings']);
 });
 
 test('without a root, no trigger or hotkeys are installed', () => {
@@ -198,6 +233,27 @@ test('Escape closes the dialog, stops propagation and returns focus', async () =
     assert.equal(escape.propagationStopped, true);
 });
 
+test('a click on the backdrop closes the dialog and returns focus; clicks inside do not', async () => {
+    const ui = setup();
+    const opener = add(ui.doc.body, 'button');
+    opener.focus();
+    await ui.open();
+    const dialog = ui.dialog();
+    const inside = dialog.querySelector('[role=listbox]');
+    const press = (down, up) => {
+        down.dispatchEvent(new FakeEvent('pointerdown', { bubbles: true }));
+        up.dispatchEvent(new FakeEvent('click', { bubbles: true }));
+    };
+    press(inside, inside);
+    assert.equal(dialog.open, true);
+    // A selection dragged from the field and released over the backdrop.
+    press(inside, dialog);
+    assert.equal(dialog.open, true);
+    press(dialog, dialog);
+    assert.equal(dialog.open, false);
+    assert.equal(ui.doc.activeElement, opener);
+});
+
 test('Enter records a route command before navigating', async () => {
     const ui = setup();
     await ui.open();
@@ -243,6 +299,9 @@ test('handler commands never send a beacon and unavailable recent ids do not ren
     const ui = setup([ok([...defaults, handler], ['example.missing', handler.id])]);
     await ui.open();
     assert.deepEqual(ui.options().map(option => option.textContent), ['Handler', 'Alpha', 'Beta', 'Gamma']);
+    // The recent row gets its own heading, so its group never appears twice.
+    assert.deepEqual(ui.dialog().querySelectorAll('li[role=presentation]').map(node => node.textContent), ['Recent', 'Kanboard', 'Plugin']);
+    assert.equal(ui.options()[0].getAttribute('aria-label'), 'Handler, Kanboard');
     ui.key('Enter');
     assert.deepEqual(ui.actions, []);
 });

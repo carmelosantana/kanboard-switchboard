@@ -77,6 +77,17 @@
             errorStatus.textContent = code;
         }
 
+        // Font Awesome 4 names only; anything else gets the neutral command glyph.
+        const providerIcons = {
+            'switchboard.tasks': 'check-square-o',
+            'switchboard.projects': 'folder-o',
+            'switchboard.users': 'user-o',
+        };
+
+        function iconName(icon) {
+            return typeof icon === 'string' && /^[a-z0-9-]+$/.test(icon) && icon !== 'command' ? icon : 'angle-right';
+        }
+
         function element(tag, attrs, text = '') {
             const node = doc.createElement(tag);
             for (const [name, value] of Object.entries(attrs)) {
@@ -153,13 +164,19 @@
         }
 
         function commandRows(term) {
-            const ranked = core.rank(commands, term, recent);
+            // Settings pages are found by typing; listing them all up front would bury the rest.
+            const ranked = core.rank(commands, term, recent)
+                .filter(command => term !== '' || command.group !== 'Settings' || recent.includes(command.id));
             const rankedIds = new Set(ranked.map(command => command.id));
             const quick = commands.filter(command => command.input && !rankedIds.has(command.id)
                 && Object.keys(core.quickFill(command, term).input).length);
+            // With nothing typed, what the user ran last leads the list under its own heading.
+            const recentIds = term === '' ? new Set(recent) : new Set();
             return [...quick, ...ranked].map(command => ({
                 title: command.title,
                 group: command.group,
+                ...(recentIds.has(command.id) ? { heading: 'Recent', groupId: 'recent' } : {}),
+                icon: command.icon,
                 shortcut: command.shortcut?.replaceAll('+', ' ').trim(),
                 leavesPage: command.target.kind === 'route',
                 action: event => activate(command, event, term),
@@ -185,9 +202,10 @@
             const previous = preserveSelection ? selection : -1;
             rows = results.map((row, index) => {
                 const groupId = row.groupId ?? row.group;
-                if (row.group && groupId !== previousGroupId) {
+                const heading = row.heading ?? row.group;
+                if (heading && groupId !== previousGroupId) {
                     previousGroupId = groupId;
-                    listbox.append(element('li', { role: 'presentation' }, row.group));
+                    listbox.append(element('li', { role: 'presentation' }, heading));
                 }
                 // One order for command and search rows: title, group, then hints.
                 const label = [
@@ -201,10 +219,14 @@
                     role: 'option',
                     'aria-label': label,
                     'aria-selected': 'false',
-                }, row.url ? '' : row.title + (row.shortcut ? ' ' : ''));
-                if (row.url) {
-                    option.append(element('a', { href: row.url, tabindex: '-1' }, row.title));
-                }
+                });
+                option.append(element('i', {
+                    class: 'fa fa-fw fa-' + iconName(row.icon ?? providerIcons[row.groupId]),
+                    'aria-hidden': 'true',
+                }));
+                option.append(row.url
+                    ? element('a', { href: row.url, tabindex: '-1' }, row.title)
+                    : element('span', {}, row.title));
                 if (row.shortcut) {
                     option.append(element('kbd', { 'data-slot': 'switchboard-shortcut' }, row.shortcut));
                 }
@@ -415,9 +437,29 @@
             dialog = element('dialog', { 'data-slot': 'switchboard', 'aria-labelledby': label.id });
             detail = element('div', {});
             errorStatus = element('p', { role: 'status' });
-            dialog.append(label, query, detail, listbox, empty, errorStatus);
+            const field = element('div', { 'data-slot': 'switchboard-field' });
+            field.append(element('i', { class: 'fa fa-search', 'aria-hidden': 'true' }), query);
+            const hints = element('footer', { 'aria-hidden': 'true' });
+            for (const [keys, text] of [['↑↓', 'Navigate'], ['↵', 'Open'], ['#', 'Tasks'], [':', 'Projects'], ['@', 'People'], ['>', 'Commands']]) {
+                const hint = element('span', {});
+                hint.append(element('kbd', { 'data-slot': 'switchboard-shortcut' }, keys), element('span', {}, text));
+                hints.append(hint);
+            }
+            dialog.append(label, field, detail, listbox, empty, errorStatus, hints);
             root.append(dialog);
             query.addEventListener('input', updateQuery);
+            // A backdrop click targets the dialog itself. The press must start there too,
+            // so a text selection dragged out of the field does not close the palette.
+            let pressedBackdrop = false;
+            dialog.addEventListener('pointerdown', event => {
+                pressedBackdrop = event.target === dialog;
+            });
+            dialog.addEventListener('click', event => {
+                if (pressedBackdrop && event.target === dialog) {
+                    closeDialog();
+                }
+                pressedBackdrop = false;
+            });
             dialog.addEventListener('close', () => {
                 if (!dialog.open && opener) {
                     restoreFocus();
@@ -744,16 +786,24 @@
         }
 
         const menus = doc.querySelector('header .menus-container');
-        if (menus) {
-            const trigger = element('a', {
+        const rendered = doc.querySelector('a[data-slot=switchboard-trigger]');
+        if (rendered || menus) {
+            const trigger = rendered ?? element('a', {
                 'data-slot': 'switchboard-trigger',
                 href: config.pageUrl,
                 'aria-label': 'Switchboard (Ctrl+K)',
             }, 'Switchboard');
-            const menuItems = [...menus.children];
-            const userMenu = menuItems.find(child => child.matches('[data-slot=user-menu]'))
-                ?? menuItems.reverse().find(child => child.querySelector('.dropdown-menu-link-icon'));
-            menus.insertBefore(trigger, userMenu ?? null);
+            if (rendered) {
+                const shortcut = rendered.querySelector('kbd');
+                if (shortcut && /Mac|iPhone|iPad/.test(win.navigator?.platform ?? '')) {
+                    shortcut.textContent = '⌘K';
+                }
+            } else {
+                const menuItems = [...menus.children];
+                const userMenu = menuItems.find(child => child.matches('[data-slot=user-menu]'))
+                    ?? menuItems.reverse().find(child => child.querySelector('.dropdown-menu-link-icon'));
+                menus.insertBefore(trigger, userMenu ?? null);
+            }
             trigger.addEventListener('click', event => {
                 if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
                     event.preventDefault();

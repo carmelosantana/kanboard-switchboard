@@ -9,6 +9,7 @@ use Kanboard\Core\Security\Token;
 use Kanboard\Core\User\UserSession;
 use Kanboard\Helper\UrlHelper;
 use Kanboard\Plugin\AiConnector\Model\ProviderRegistry;
+use Kanboard\Plugin\Switchboard\Command\CoreCommands;
 use Kanboard\Plugin\Switchboard\Controller\SwitchboardApiController;
 use Kanboard\Plugin\Switchboard\Model\Executor;
 use Kanboard\Plugin\Switchboard\Model\Registry;
@@ -261,6 +262,73 @@ final class RegistryTest extends TestCase
         $this->assertSame('Quick actions', $commands['fixture.calc']['group']);
         $this->assertArrayNotHasKey('switchboard.open', $commands);
         $this->assertNull($registry->find('switchboard.open', self::USER, self::CONTEXT));
+    }
+
+    public function testHarborLauncherAppsBecomeCommandsOncePerPage(): void
+    {
+        $this->registerDockFixture();
+        $this->container['harborShell'] = new class {
+            public function launcher(): array
+            {
+                return [
+                    'user' => [
+                        ['id' => 'harbor.dashboard', 'label' => 'Dashboard', 'icon' => 'tachometer', 'url' => '/dashboard/7', 'keywords' => ['home']],
+                        ['id' => 'menu.kensho', 'label' => 'Kensho', 'icon' => null, 'url' => '/kensho', 'keywords' => []],
+                        // The dock already opens this page.
+                        ['id' => 'menu.navigate', 'label' => 'Navigate', 'icon' => 'hashtag', 'url' => '/x', 'keywords' => ['compass', 'wayfinding']],
+                        ['id' => 'Not Valid', 'label' => 'Skipped', 'icon' => 'cube', 'url' => '/skipped', 'keywords' => []],
+                    ],
+                    'admin' => [
+                        ['id' => 'harbor.settings', 'label' => 'Settings', 'icon' => 'cog', 'url' => '/settings', 'keywords' => []],
+                    ],
+                ];
+            }
+
+            public function settings(): array
+            {
+                return [
+                    // The Settings app already opens this page.
+                    ['label' => 'About', 'url' => '/settings'],
+                    ['label' => 'Email settings', 'url' => '/settings/email'],
+                    ['label' => 'Gumshoe · Run log', 'url' => '/gumshoe/log'],
+                    ['label' => '···', 'url' => '/nameless'],
+                ];
+            }
+        };
+        $this->container['hook']->on('switchboard:commands', CoreCommands::forContext(...));
+        $this->recordWarnings(0);
+        $registry = new Registry($this->container);
+        $commands = array_column($registry->permitted(self::USER, self::CONTEXT), null, 'id');
+
+        $this->assertSame('Apps', $commands['menu.kensho']['group']);
+        $this->assertSame('cube', $commands['menu.kensho']['icon']);
+        $this->assertSame(['kind' => 'dock', 'url' => '/kensho', 'panel' => false], $commands['menu.kensho']['target']);
+        $this->assertSame(['home'], $commands['harbor.dashboard']['keywords']);
+        $this->assertSame('Admin', $commands['harbor.settings']['group']);
+        $this->assertSame('/settings', $registry->toClient($commands['harbor.settings'])['target']['url']);
+        // Settings pages are commands too, so typing a page's name finds it.
+        $this->assertSame('Settings', $commands['settings.email-settings']['group']);
+        $this->assertSame(['settings'], $commands['settings.email-settings']['keywords']);
+        $this->assertSame('/gumshoe/log', $commands['settings.gumshoe-run-log']['target']['url']);
+        $this->assertArrayNotHasKey('settings.about', $commands);
+        $this->assertCount(2, array_filter($commands, static fn(array $command): bool => $command['group'] === 'Settings'));
+        // One Dashboard entry, and nothing the dock or an invalid id would duplicate.
+        $this->assertArrayNotHasKey('switchboard.core.dashboard', $commands);
+        $this->assertArrayNotHasKey('menu.navigate', $commands);
+        $this->assertSame('Quick actions', $commands['fixture.nav']['group']);
+        // The dock action that covers an app is still found by the app's keywords.
+        $this->assertSame([], array_diff(['compass', 'wayfinding'], $commands['fixture.nav']['keywords']));
+        $this->assertSame([], array_filter(array_keys($commands), static fn(string $id): bool => str_contains($id, ' ')));
+    }
+
+    public function testCoreDashboardCommandStaysWithoutHarborApps(): void
+    {
+        $this->registerDockFixture();
+        $this->container['hook']->on('switchboard:commands', CoreCommands::forContext(...));
+        $commands = array_column((new Registry($this->container))->permitted(self::USER, self::CONTEXT), null, 'id');
+
+        $this->assertSame('tachometer', $commands['switchboard.core.dashboard']['icon']);
+        $this->assertSame('filter', $commands['switchboard.core.focus-filter']['icon']);
     }
 
     public function testDockActionsComeOnlyFromForDock(): void
