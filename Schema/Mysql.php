@@ -9,7 +9,7 @@ const VERSION = 1;
 function version_1(PDO $pdo): void
 {
     $pdo->exec(<<<'SQL'
-        CREATE TABLE switchboard_recent (
+        CREATE TABLE IF NOT EXISTS switchboard_recent (
             user_id INT NOT NULL,
             command_id VARCHAR(191) NOT NULL,
             `count` INT NOT NULL DEFAULT 0,

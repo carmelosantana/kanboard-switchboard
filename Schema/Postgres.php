@@ -9,7 +9,7 @@ const VERSION = 1;
 function version_1(PDO $pdo): void
 {
     $pdo->exec(<<<'SQL'
-        CREATE TABLE switchboard_recent (
+        CREATE TABLE IF NOT EXISTS switchboard_recent (
             user_id INT NOT NULL,
             command_id VARCHAR(191) NOT NULL,
             "count" INT NOT NULL DEFAULT 0,
@@ -18,5 +18,5 @@ function version_1(PDO $pdo): void
         )
         SQL);
 
-    $pdo->exec('CREATE INDEX switchboard_recent_user ON switchboard_recent (user_id)');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS switchboard_recent_user ON switchboard_recent (user_id)');
 }

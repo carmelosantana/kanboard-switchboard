@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A second request that repeats installation now skips existing tables and indexes.
+
 ## 1.4.0 — 2026-12-11
 
 - With Harbor's app shell, show a **Search or jump to…** field in the header in place of the header icon, the dock button and the user-menu link.
