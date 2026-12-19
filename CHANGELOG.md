@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.1 — 2026-12-19
 
 - A second request that repeats installation now skips existing tables and indexes.
 
